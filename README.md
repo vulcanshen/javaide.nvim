@@ -40,6 +40,7 @@ All in normal mode.
 |---|---|---|
 | `Shift+F10` | `<leader>rr` | Run |
 |  | `<leader>rt` | Run the test under the cursor, or the whole class when the cursor is not in a test method |
+| | `<leader>rl` | Go to the list of test results, and back |
 |  | `<leader>rm` | Pick a Maven or Gradle task and run it |
 |  | `<leader>rc` | Choose which `main` to run |
 |  | `<leader>ro` | Set environment variables, JVM options and program arguments |
@@ -56,6 +57,9 @@ All in normal mode.
 |  | `<leader>dw` | Set a condition: only stop when it is true |
 |  | `<leader>dv` | Go to the list of variables, and back |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
+
+When tests have run, their results are listed beside the output, failures first. `Enter` goes to the line that failed, or
+to the test if it passed.
 
 In the list of variables, `Enter` expands or collapses, and `q` closes the panel. In the window of Run, `q` stops the
 program and closes the window.
@@ -98,7 +102,6 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 
 ## Limitations
 
-- Test results are plain text, there is no test tree.
 - Expressions can call methods, but not contain lambdas or change variables. Only the current thread runs meanwhile: a
   method that waits for another thread hangs, and Stop is the way out.
 - No attaching to a program that is already running.
@@ -114,6 +117,7 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
   classpath, so debugging a `main` does not wait for Maven or Gradle.
 - `lua/javaide/run.lua` picks what to run, and runs or debugs it.
 - `lua/javaide/options.lua` reads the run options.
+- `lua/javaide/results.lua` reads the test reports and lists the results.
 - `lua/javaide/panel.lua` is the panel at the bottom while debugging.
 - `lua/javaide/build.lua` puts together the Maven and Gradle commands.
 - `gradle/javaide.init.gradle` is applied to the Gradle builds it starts. Your project is not changed.

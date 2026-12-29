@@ -50,7 +50,13 @@ function M.setup()
   })
 end
 
+--- The window with the output of the debugged program.
+function M.output()
+  return window("dap-repl")
+end
+
 function M.close()
+  require("javaide.results").close()
   if package.loaded.dapui then
     require("dapui").close()
   end

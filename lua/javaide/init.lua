@@ -78,6 +78,7 @@ function M.setup()
   local keys = {
     { { "<S-F10>", "<F22>", "<leader>rr" }, run.run, "Run" },
     { { "<leader>rt" }, run.run_test, "Run Test at Cursor" },
+    { { "<leader>rl" }, function() require("javaide.results").focus() end, "Go to Test Results / Back" },
     { { "<leader>rm" }, run.run_task, "Run Maven / Gradle Task" },
     { { "<leader>rc" }, run.choose, "Choose Run Configuration" },
     { { "<leader>ro" }, run.edit_options, "Run Options (Arguments, Environment)" },

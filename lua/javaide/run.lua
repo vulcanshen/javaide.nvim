@@ -2,6 +2,7 @@
 local build = require("javaide.build")
 local jdk = require("javaide.jdk")
 local options = require("javaide.options")
+local results = require("javaide.results")
 local server = require("javaide.server")
 local util = require("javaide.util")
 
@@ -17,6 +18,7 @@ local M = {}
 
 local selected = {} ---@type table<string, javaide.Target> by project root
 local running ---@type { buf: integer, job: integer }?
+local debugged ---@type fun(win: integer)? shows the test results of the debug session
 
 --- Inside async.
 local function source_paths(client)
@@ -158,18 +160,56 @@ local function command(client, target, debug, opts)
   return vim.list_extend(cmd, opts.args)
 end
 
-local function open_terminal(name, cmd, cwd, env)
+--- What to call when the target has ended, with the window of its output.
+local function show_results(target, sources)
+  local since = os.time()
+  return function(win)
+    local list = target.kind ~= "main" and results.collect(sources, since) or {}
+    if #list > 0 then
+      results.show(list, win)
+    end
+  end
+end
+
+local function open_terminal(name, cmd, cwd, env, ended)
   require("javaide.panel").close() -- one panel at the bottom at a time
   local buf = vim.api.nvim_create_buf(false, true)
   -- Not Snacks.terminal: with the cursor in it, the first :qa only closes the terminal
   local win = vim.api.nvim_open_win(buf, false, { split = "below", win = -1, height = 12, style = "minimal" })
   vim.wo[win][0].winbar = " Run: " .. name:gsub("%%", "%%%%")
   local job = vim.api.nvim_buf_call(buf, function()
-    return vim.fn.jobstart(cmd, { cwd = cwd, env = next(env) and env, term = true })
+    return vim.fn.jobstart(cmd, {
+      cwd = cwd,
+      env = next(env) and env,
+      term = true,
+      on_exit = function()
+        if running and running.buf == buf and vim.api.nvim_win_is_valid(win) then
+          ended(win)
+        end
+      end,
+    })
   end)
   vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 }) -- follow the output
   running = { buf = buf, job = job }
   vim.keymap.set("n", "q", M.stop, { buffer = buf, desc = "Stop and Close" })
+end
+
+--- Inside async: a debug session takes a moment to end, and must not be mistaken for the next one.
+local function stop_and_wait()
+  util.await(function(done)
+    if not (package.loaded.dap and require("dap").session()) then
+      M.stop()
+      return done()
+    end
+    local listeners = require("dap").listeners.on_session
+    listeners.javaide_stop = function(_, session)
+      if not session then
+        listeners.javaide_stop = nil
+        done()
+      end
+    end
+    M.stop()
+  end)
 end
 
 --- Starts what choose returns, and makes it the selected run configuration.
@@ -189,8 +229,11 @@ local function start(choose, debug)
     if not cmd then
       return
     end
-    M.stop()
+    local sources = source_paths(client)
+    stop_and_wait()
+    local ended = show_results(target, sources)
     if debug then
+      debugged = ended
       require("dap").run({
         type = "javaide",
         request = "launch",
@@ -198,10 +241,10 @@ local function start(choose, debug)
         command = cmd,
         cwd = client.root_dir,
         environment = opts.env,
-        sourcePaths = source_paths(client),
+        sourcePaths = sources,
       })
     else
-      open_terminal(target.name, cmd, client.root_dir, opts.env)
+      open_terminal(target.name, cmd, client.root_dir, opts.env, ended)
     end
   end)
 end
@@ -248,6 +291,8 @@ function M.choose()
 end
 
 function M.stop()
+  debugged = nil
+  results.close()
   if running then
     vim.fn.jobstop(running.job)
     if vim.api.nvim_buf_is_valid(running.buf) then
@@ -278,6 +323,18 @@ local function adapter_classes()
 end
 
 function M.setup_adapter()
+  require("dap").listeners.on_session.javaide_results = function(_, session)
+    if not session and debugged then
+      local ended = debugged
+      debugged = nil
+      vim.schedule(function() -- the panel has changed to only the output by then
+        local win = require("javaide.panel").output()
+        if win then
+          ended(win)
+        end
+      end)
+    end
+  end
   require("dap").adapters.javaide = function(callback)
     util.async(function()
       callback({

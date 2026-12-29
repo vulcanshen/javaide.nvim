@@ -39,6 +39,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |---|---|---|
 | `Shift+F10` | `<leader>rr` | 執行 |
 |  | `<leader>rt` | 執行游標所在的測試，游標不在測試方法裡就跑整個類別 |
+| | `<leader>rl` | 移到測試結果清單，再按一次回到原處 |
 |  | `<leader>rm` | 選擇並執行 Maven 或 Gradle 的 task |
 |  | `<leader>rc` | 選擇要執行哪個 `main` |
 |  | `<leader>ro` | 設定環境變數、JVM 參數和程式參數 |
@@ -55,6 +56,8 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |  | `<leader>dw` | 設定條件，符合時才停下 |
 |  | `<leader>dv` | 移到變數清單，再按一次回到程式碼 |
 | `Alt+5` | `<leader>du` | 開關下方面板 |
+
+測試跑完後，輸出旁邊會列出結果，失敗的排在最前面。在清單裡按 `Enter`，會跳到失敗的那一行，或通過的那個測試。
 
 在變數清單裡，`Enter` 展開或收合，`q` 關閉面板。在「執行」的視窗按 `q`，會停止程式並關閉視窗。
 
@@ -90,7 +93,6 @@ SPRING_PROFILES_ACTIVE=dev
 
 ## 目前的限制
 
-- 測試結果只有文字輸出，沒有樹狀清單。
 - 除錯時可以計算運算式、呼叫方法，但不能用 lambda，也不能修改變數。計算時只有目前的執行緒會跑，如果方法要等其他執行緒，就會卡住，這時按「停止」。
 - 不能連到執行中的程式。
 - 除錯中的程式讀不到鍵盤輸入，要輸入時請用「執行」。
@@ -104,6 +106,7 @@ SPRING_PROFILES_ACTIVE=dev
 - `lua/javaide/server.lua`：安裝並啟動 Eclipse JDT Language Server。編譯和 classpath 都由它提供，所以除錯前不必再跑 Maven 或 Gradle。
 - `lua/javaide/run.lua`：選擇要跑什麼、執行、除錯。
 - `lua/javaide/options.lua`：讀取執行設定。
+- `lua/javaide/results.lua`：讀取測試報告並列出結果。
 - `lua/javaide/panel.lua`：下方的除錯面板。
 - `lua/javaide/build.lua`：組出 Maven 和 Gradle 的指令。
 - `gradle/javaide.init.gradle`：執行 Gradle 時才套用的設定，不會改到專案。

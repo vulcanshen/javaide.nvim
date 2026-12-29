@@ -343,11 +343,23 @@ local function test()
     return #stops == count and frame() and frame().line == line_of("assertEquals(3, sum)")
   end, 60000)
   check("variable in a test", locals().sum.value == "3", locals())
+  press(" dt") -- again, while it is suspended
+  count = count + 1
+  wait_for("debugging starts over", function()
+    return #stops == count and frame() and frame().line == line_of("assertEquals(3, sum)")
+  end, 60000)
   local closed = ended + 1
   go("<F9>")
   wait_for("debug one test: ended", function()
     return ended == closed and dap.session() == nil
   end, 60000)
+  wait_for("list after debugging", function()
+    return vim.iter(vim.api.nvim_list_wins()):any(function(win)
+      local b = vim.api.nvim_win_get_buf(win)
+      return vim.bo[b].filetype == "javaide-results"
+        and vim.api.nvim_buf_get_lines(b, 0, -1, true)[1]:find("✔ AppTest.passes")
+    end)
+  end)
   check("only that test ran", output:find("passes ran a = b") and not output:find("fails ran"), output)
 
   at("fails ran")
@@ -363,6 +375,35 @@ local function test()
   vim.api.nvim_win_set_cursor(0, { line_of("class AppTest"), 0 })
   press(" rt")
   shows("whole test class", "passes ran", "fails ran", "number 8", finished)
+  local function list()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local b = vim.api.nvim_win_get_buf(win)
+      if vim.bo[b].filetype == "javaide-results" then
+        return vim.api.nvim_buf_get_lines(b, 0, -1, true)
+      end
+    end
+  end
+  wait_for("list of the tests", list)
+  local lines = list()
+  check("failures first, with the reason", lines[1]:find("✘ AppTest.fails.*expected: <3> but was: <4>"), lines)
+  check("all tests are listed", #lines == 5 and table.concat(lines):find("Inner.nested"), lines)
+  press(" rl")
+  press("<CR>")
+  local at_failure = vim.api.nvim_get_current_line():find("assertEquals(3, 4)", 1, true)
+  check("Enter goes to the failing line", at_failure, vim.api.nvim_get_current_line())
+  press(" rl")
+  vim.fn.search("nested")
+  press("<CR>")
+  local passed = vim.api.nvim_get_current_line()
+  press(" rl")
+  vim.fn.search("\\[1\\]")
+  press("<CR>")
+  check(
+    "Enter goes to a parameterized test",
+    vim.api.nvim_get_current_line():find(gradle and "class AppTest" or "void parameterized"),
+    vim.fn.line(".")
+  )
+  check("Enter goes to a test that passed", passed:find("void nested"), passed)
 
   -- Build tasks
   answer = gradle and "run" or "compile"
