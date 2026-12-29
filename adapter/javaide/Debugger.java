@@ -20,6 +20,7 @@ import com.sun.jdi.event.VMStartEvent;
 import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.StepRequest;
+import com.sun.source.tree.ExpressionTree;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,11 +42,14 @@ final class Debugger {
   private static final class Breakpoint {
     final long id;
     final int line;
+    final String condition;
     final List<BreakpointRequest> requests = new ArrayList<>();
+    ExpressionTree parsedCondition;
 
-    Breakpoint(long id, int line) {
+    Breakpoint(long id, int line, String condition) {
       this.id = id;
       this.line = line;
+      this.condition = condition;
     }
 
     Map<String, Object> describe() {
@@ -69,7 +73,8 @@ final class Debugger {
   synchronized Map<String, Object> handle(String command, Map<String, Object> args) throws Exception {
     switch (command) {
       case "initialize" -> {
-        return Map.of("supportsConfigurationDoneRequest", true, "supportsTerminateRequest", true);
+        return Map.of("supportsConfigurationDoneRequest", true, "supportsTerminateRequest", true,
+            "supportsConditionalBreakpoints", true);
       }
       case "launch" -> launch(args);
       case "configurationDone" -> {
@@ -226,9 +231,11 @@ final class Debugger {
         }
         case ClassPrepareEvent e -> prepared(e.referenceType());
         case BreakpointEvent e -> {
+          var breakpoint = (Breakpoint) e.request().getProperty("breakpoint");
+          if (!holds(breakpoint, e.thread())) continue;
           thread = e.thread();
           reason = "breakpoint";
-          hits.add(((Breakpoint) e.request().getProperty("breakpoint")).id);
+          hits.add(breakpoint.id);
         }
         case StepEvent e -> thread = e.thread();
         default -> {}
@@ -238,6 +245,20 @@ final class Debugger {
     vm.eventRequestManager().deleteEventRequests(List.copyOf(vm.eventRequestManager().stepRequests()));
     stopped(reason, thread, hits);
     return true;
+  }
+
+  private static boolean holds(Breakpoint breakpoint, ThreadReference thread) {
+    if (breakpoint.condition == null) return true;
+    try (var evaluator = new Evaluator(thread, 0)) {
+      if (breakpoint.parsedCondition == null) breakpoint.parsedCondition = Evaluator.parse(breakpoint.condition);
+      return evaluator.isTrue(breakpoint.parsedCondition);
+    } catch (VMDisconnectedException e) {
+      throw e;
+    } catch (Exception e) { // stop, so that it is noticed
+      Main.event("output", Map.of("category", "stderr", "output",
+          "Condition of the breakpoint on line " + breakpoint.line + ": " + e.getMessage() + "\n"));
+      return true;
+    }
   }
 
   private void stopped(String reason, ThreadReference thread, List<Object> hits) {
@@ -266,17 +287,21 @@ final class Debugger {
 
     var wanted = new ArrayList<Breakpoint>();
     for (Object item : (List<?>) args.getOrDefault("breakpoints", List.of())) {
-      wanted.add(new Breakpoint(nextBreakpoint++, (int) number(Main.asMap(item), "line")));
+      var breakpoint = Main.asMap(item);
+      wanted.add(new Breakpoint(nextBreakpoint++, (int) number(breakpoint, "line"), (String) breakpoint.get("condition")));
     }
     breakpoints.put(path, wanted);
 
     if (!wanted.isEmpty()) {
       String name = path.substring(path.lastIndexOf('/') + 1);
       if (watchedSources.add(name)) {
-        var request = manager.createClassPrepareRequest();
-        request.addSourceNameFilter(name);
-        request.setSuspendPolicy(EventRequest.SUSPEND_ALL);
-        request.enable();
+        // The second one stays on while an expression is evaluated, when nothing may suspend the program
+        for (int policy : new int[] {EventRequest.SUSPEND_ALL, EventRequest.SUSPEND_NONE}) {
+          var request = manager.createClassPrepareRequest();
+          request.addSourceNameFilter(name);
+          request.setSuspendPolicy(policy);
+          request.enable();
+        }
       }
       for (var type : vm.allClasses()) {
         if (type.isPrepared() && comesFrom(type, path)) for (var breakpoint : wanted) bind(type, breakpoint);
@@ -303,6 +328,7 @@ final class Debugger {
       var methods = new HashSet<Method>(); // a line can hold code of a method and of its lambdas
       for (Location location : type.locationsOfLine(breakpoint.line)) {
         if (!methods.add(location.method())) continue;
+        if (breakpoint.requests.stream().anyMatch(r -> r.location().equals(location))) continue;
         var request = vm.eventRequestManager().createBreakpointRequest(location);
         request.putProperty("breakpoint", breakpoint);
         request.setSuspendPolicy(EventRequest.SUSPEND_ALL);

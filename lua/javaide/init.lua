@@ -26,11 +26,33 @@ local function dap(action, ...)
   end
 end
 
+local function evaluate()
+  vim.ui.input({ prompt = "Evaluate" }, function(expression)
+    if expression and expression ~= "" then
+      require("dapui").eval(expression, { enter = true })
+    end
+  end)
+end
+
+local function set_condition()
+  local buf, line = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)[1]
+  local current
+  for _, breakpoint in ipairs(require("dap.breakpoints").get(buf)[buf] or {}) do
+    current = breakpoint.line == line and breakpoint.condition or current
+  end
+  vim.ui.input({ prompt = "Break only when", default = current }, function(condition)
+    if condition then
+      require("dap").set_breakpoint(condition ~= "" and condition or nil)
+    end
+  end)
+end
+
 function M.setup()
   local run = require("javaide.run")
 
   for name, sign in pairs({
     DapBreakpoint = { text = "●", texthl = "DiagnosticError" },
+    DapBreakpointCondition = { text = "◆", texthl = "DiagnosticError" },
     DapBreakpointRejected = { text = "○", texthl = "DiagnosticError" },
     DapStopped = { text = "▶", texthl = "DiagnosticWarn", linehl = "Visual" },
   }) do
@@ -71,6 +93,8 @@ function M.setup()
     { { "<F7>", "<leader>di" }, debugger(dap("step_into")), "Step Into" },
     { { "<S-F8>", "<F20>", "<leader>do" }, debugger(dap("step_out")), "Step Out" },
     { { "<leader>de" }, debugger(function() require("dapui").eval(nil, { enter = true }) end), "Evaluate at Cursor" },
+    { { "<leader>dx" }, debugger(evaluate), "Evaluate Expression" },
+    { { "<leader>dw" }, debugger(set_condition), "Break Only When (Condition)" },
     { { "<leader>dv" }, debugger(panel.variables), "Go to Variables / Back" },
     { { "<M-5>", "<leader>du" }, debugger(panel.toggle), "Toggle Panel" },
   }
@@ -79,6 +103,14 @@ function M.setup()
       vim.keymap.set("n", lhs, key[2], { desc = key[3] })
     end
   end
+  vim.keymap.set(
+    "x",
+    "<leader>de",
+    debugger(function()
+      require("dapui").eval(nil, { enter = true })
+    end),
+    { desc = "Evaluate Selection" }
+  )
 
   local group = vim.api.nvim_create_augroup("javaide", {})
   vim.api.nvim_create_autocmd("FileType", {

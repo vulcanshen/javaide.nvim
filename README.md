@@ -51,7 +51,9 @@ All in normal mode.
 | `F8` | `<leader>dn` | Next line (step over) |
 | `F7` | `<leader>di` | Step into |
 | `Shift+F8` | `<leader>do` | Step out |
-|  | `<leader>de` | Show the value of the variable under the cursor |
+|  | `<leader>de` | Show the value of the variable under the cursor, or of the selection |
+|  | `<leader>dx` | Type an expression and evaluate it |
+|  | `<leader>dw` | Set a condition: only stop when it is true |
 |  | `<leader>dv` | Go to the list of variables, and back |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
 
@@ -97,8 +99,9 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 ## Limitations
 
 - Test results are plain text, there is no test tree.
-- While debugging you can look at variables and fields (`a.b.c`), but not evaluate `a + b` or call methods.
-- No conditional breakpoints, and no attaching to a program that is already running.
+- Expressions can call methods, but not contain lambdas or change variables. Only the current thread runs meanwhile: a
+  method that waits for another thread hangs, and Stop is the way out.
+- No attaching to a program that is already running.
 - A program being debugged cannot read from the keyboard. Use Run for that.
 - A project cannot be open in two Neovims at the same time.
 - Gradle projects get a `bin/` folder. Add it to your `.gitignore`.

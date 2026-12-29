@@ -172,10 +172,50 @@ local function test()
   local threads = vim.inspect(ask("threads").threads)
   check("threads of the program only", threads:find("main") and not threads:find("Finalizer"), threads)
   check("evaluate a field", value and value.result == '"小明"', value)
-  local _, err = ask("evaluate", { expression = "1 + 1", frameId = frame().id })
-  check("evaluate says what it cannot do", err and vim.inspect(err):find("for now"), err)
+  local function evaluate(expression)
+    local result, err = ask("evaluate", { expression = expression, frameId = frame().id })
+    return result and result.result or err and tostring(err.message or vim.inspect(err)) or "no answer"
+  end
+  for expression, expected in pairs({
+    ["1 + 2 * 3"] = "7",
+    ["(double) 7 / 2"] = "3.5",
+    ["7 / 2 + 1L"] = "4",
+    ["-1 >>> 28"] = "15",
+    ["'a' + 1"] = "98",
+    ['message + "!" + 1 + null'] = '"v1 小明!1null"',
+    ["message.length() > 3 && person != null"] = "true",
+    ["message == null ? 1 : 2"] = "2",
+    ["message.substring(1, 2)"] = '"1"',
+    ["message instanceof CharSequence"] = "true",
+    ["List.of(1, 2, 3).get(1) + 1"] = "3",
+    ["Math.max(1, 5L)"] = "5",
+    ['java.time.DayOfWeek.valueOf("FRIDAY")'] = "FRIDAY",
+    ['String.format("%s-%d", message, 3)'] = '"v1 小明-3"',
+    ['new StringBuilder("ab").reverse().toString()'] = '"ba"',
+    ['"a,b".split(",")[1]'] = '"b"',
+    ["greet(person)"] = '"v1 小明"', -- there is a breakpoint in it
+    [(project == "maven" and "person.getAge()" or "person.age()") .. " + 1"] = "21",
+    ["nope"] = "Cannot find nope",
+    ["message.nope()"] = "No method nope",
+    ["message.charAt(99)"] = "java.lang.StringIndexOutOfBoundsException",
+    ["1 +"] = "Not a Java expression",
+  }) do
+    local result = evaluate(expression)
+    check("evaluate " .. expression, result:sub(1, #expected) == expected, result)
+  end
 
   local code = vim.api.nvim_get_current_win()
+  vim.ui.input = function(_, done)
+    done("message.length()")
+  end
+  press(" dx")
+  wait_for("evaluate what is typed", function()
+    return vim.bo.filetype == "dapui_hover" and vim.fn.getline(1):find("= 5", 1, true)
+  end)
+  press("q")
+  wait_for("and close it", function()
+    return vim.api.nvim_get_current_win() == code
+  end)
   vim.fn.search("person")
   press(" de")
   wait_for("evaluate at the cursor", function()
@@ -205,9 +245,14 @@ local function test()
   )
   check("map", variables(vars.ages.variablesReference)['"a"'].value == "1", vars.ages)
 
+  vim.ui.input = function(_, done)
+    done("n.equals(2)")
+  end
+  vim.api.nvim_win_set_cursor(0, { line_of("int twice"), 0 })
+  press(" dw")
   go("<F9>")
   vars = stopped_at("int twice", 4)
-  check("breakpoint in a lambda", vars.n.value == "1", vars)
+  check("breakpoint in a lambda, with a condition", vars.n.value == "2", vars)
   break_at("int twice") -- removes it while the program is suspended
   vim.wait(200)
   go("<F9>")

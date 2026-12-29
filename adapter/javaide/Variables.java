@@ -16,14 +16,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** What the user can look at while the program is suspended. References die when it resumes. */
 final class Variables {
   private static final int MAX_ELEMENTS = 200;
   private static final int MAX_TEXT = 1000;
-  private static final Set<String> BOXES = Set.of("java.lang.Integer", "java.lang.Long", "java.lang.Double",
-      "java.lang.Float", "java.lang.Boolean", "java.lang.Character", "java.lang.Short", "java.lang.Byte");
 
   private record Frame(ThreadReference thread, int depth) {}
 
@@ -47,7 +44,7 @@ final class Variables {
     switch (references.get(reference)) {
       case Frame frame -> {
         thread = frame.thread;
-        values = locals(frame);
+        values = locals(frame.thread, frame.depth);
       }
       case Item item -> {
         thread = item.thread;
@@ -63,33 +60,14 @@ final class Variables {
 
   Map<String, Object> evaluate(String expression, Long frameId) throws Exception {
     if (!(references.get(frameId) instanceof Frame frame)) throw new IllegalStateException("The program is not suspended");
-    if (!expression.strip().matches("[\\w$]+(\\.[\\w$]+)*")) {
-      throw new UnsupportedOperationException("Only variables and fields (a.b.c) can be evaluated for now");
+    try (var evaluator = new Evaluator(frame.thread, frame.depth)) {
+      var value = evaluator.evaluate(Evaluator.parse(expression));
+      return describe("expression", expression, "result", value, frame.thread);
     }
-    Value value = null;
-    String done = null;
-    for (String name : expression.strip().split("\\.")) {
-      if (done == null) {
-        var locals = locals(frame);
-        if (locals.containsKey(name)) value = locals.get(name);
-        else value = field(locals.get("this"), name);
-      } else {
-        value = field(value, name);
-      }
-      done = name;
-    }
-    return describe("expression", expression, "result", value, frame.thread);
   }
 
-  private static Value field(Value owner, String name) {
-    if (owner instanceof ArrayReference array && name.equals("length")) return array.virtualMachine().mirrorOf(array.length());
-    var field = owner instanceof ObjectReference object ? object.referenceType().fieldByName(name) : null;
-    if (field == null) throw new IllegalArgumentException("Cannot find " + name);
-    return ((ObjectReference) owner).getValue(field);
-  }
-
-  private static LinkedHashMap<String, Value> locals(Frame at) throws IncompatibleThreadStateException {
-    var frame = at.thread.frame(at.depth);
+  static LinkedHashMap<String, Value> locals(ThreadReference thread, int depth) throws IncompatibleThreadStateException {
+    var frame = thread.frame(depth);
     var result = new LinkedHashMap<String, Value>();
     if (frame.thisObject() != null) result.put("this", frame.thisObject());
     try {
@@ -140,7 +118,7 @@ final class Variables {
   }
 
   private static boolean isPlain(ObjectReference object) {
-    return object instanceof StringReference || BOXES.contains(object.referenceType().name()) || isEnum(object);
+    return object instanceof StringReference || Evaluator.BOXES.containsValue(object.referenceType().name()) || isEnum(object);
   }
 
   private static boolean isEnum(ObjectReference object) {
@@ -162,7 +140,7 @@ final class Variables {
       }
       case ObjectReference object -> {
         var type = object.referenceType();
-        if (BOXES.contains(type.name())) yield text(object.getValue(type.fieldByName("value")), thread);
+        if (Evaluator.BOXES.containsValue(type.name())) yield text(Evaluator.unbox(object), thread);
         if (isEnum(object)) yield ((StringReference) object.getValue(type.fieldByName("name"))).value();
         if (isA(object, "java.util.Collection") || isA(object, "java.util.Map")) {
           Value size = call(new Item(thread, object), "size", "()I");
