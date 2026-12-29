@@ -1,25 +1,21 @@
 local M = {}
 
-local function setup_debugger()
-  local dap, dapui = require("dap"), require("dapui")
-  require("javaide.run").setup_adapter()
-  -- One panel at the bottom. It opens with the first session and stays, so the layout does not jump.
-  dapui.setup({
-    layouts = {
-      {
-        position = "bottom",
-        size = 12,
-        elements = {
-          { id = "stacks", size = 0.25 },
-          { id = "scopes", size = 0.4 },
-          { id = "repl", size = 0.35 },
-        },
-      },
-    },
-  })
-  dap.listeners.before.launch.javaide = function()
-    dapui.open()
+--- Four spaces as usual in Java, unless the file or an .editorconfig says otherwise.
+local function set_indent(buf)
+  if (vim.b[buf].editorconfig or {}).indent_size then
+    return
   end
+  local width = 4
+  for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, 200, false)) do
+    local indent = line:match("^(%s+)[%w@}]") -- not the lines of a comment
+    if indent then
+      width = indent:find("\t") and 0 or #indent
+      break
+    end
+  end
+  vim.bo[buf].expandtab = width > 0
+  vim.bo[buf].tabstop = width > 0 and width or 4
+  vim.bo[buf].shiftwidth = width
 end
 
 --- nvim-dap and its UI are only loaded when they are first needed.
@@ -46,31 +42,36 @@ function M.setup()
     return function()
       if not ready then
         ready = true
-        setup_debugger()
+        run.setup_adapter()
+        require("javaide.panel").setup()
       end
       fn()
     end
   end
 
   local debug = debugger(run.debug)
+  local panel = require("javaide.panel")
   -- Function keys as in IntelliJ IDEA. Inside tmux, Shift+F8 arrives as F20, Ctrl+F8 as F32 and so on.
   -- stylua: ignore
   local keys = {
     { { "<S-F10>", "<F22>", "<leader>rr" }, run.run, "Run" },
-    { { "<S-F9>", "<F21>", "<leader>rd" }, debug, "Debug" },
-    { { "<C-F2>", "<F26>", "<leader>rs" }, run.stop, "Stop" },
-    { { "<leader>rc" }, run.choose, "Choose Run Configuration" },
     { { "<leader>rt" }, run.run_test, "Run Test at Cursor" },
-    { { "<leader>rT" }, debugger(run.debug_test), "Debug Test at Cursor" },
     { { "<leader>rm" }, run.run_task, "Run Maven / Gradle Task" },
-    { { "<C-F8>", "<F32>", "<leader>rb" }, debugger(dap("toggle_breakpoint")), "Toggle Breakpoint" },
-    { { "<F7>" }, debugger(dap("step_into")), "Step Into" },
-    { { "<F8>" }, debugger(dap("step_over")), "Step Over" },
-    { { "<S-F8>", "<F20>" }, debugger(dap("step_out")), "Step Out" },
-    { { "<F9>" }, debugger(function()
+    { { "<leader>rc" }, run.choose, "Choose Run Configuration" },
+    { { "<C-F2>", "<F26>", "<leader>rs", "<leader>ds" }, run.stop, "Stop" },
+
+    { { "<S-F9>", "<F21>" }, debug, "Debug" },
+    { { "<F9>", "<leader>dc" }, debugger(function()
       if require("dap").session() then require("dap").continue() else run.debug() end
-    end), "Resume / Debug" },
-    { { "<M-5>", "<leader>ru" }, debugger(function() require("dapui").toggle() end), "Debug Panel" },
+    end), "Debug / Continue" },
+    { { "<leader>dt" }, debugger(run.debug_test), "Debug Test at Cursor" },
+    { { "<C-F8>", "<F32>", "<leader>db" }, debugger(dap("toggle_breakpoint")), "Toggle Breakpoint" },
+    { { "<F8>", "<leader>dn" }, debugger(dap("step_over")), "Next Line (Step Over)" },
+    { { "<F7>", "<leader>di" }, debugger(dap("step_into")), "Step Into" },
+    { { "<S-F8>", "<F20>", "<leader>do" }, debugger(dap("step_out")), "Step Out" },
+    { { "<leader>de" }, debugger(function() require("dapui").eval(nil, { enter = true }) end), "Evaluate at Cursor" },
+    { { "<leader>dv" }, debugger(panel.variables), "Go to Variables / Back" },
+    { { "<M-5>", "<leader>du" }, debugger(panel.toggle), "Toggle Panel" },
   }
   for _, key in ipairs(keys) do
     for _, lhs in ipairs(key[1]) do
@@ -83,6 +84,8 @@ function M.setup()
     group = group,
     pattern = "java",
     callback = function(event)
+      set_indent(event.buf)
+      vim.b[event.buf].autoformat = false -- saving, which every run does, must not rewrite the project's style
       require("javaide.server").attach(event.buf)
     end,
   })

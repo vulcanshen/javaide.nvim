@@ -62,6 +62,22 @@ local function test()
   check("no false errors", #errors == 0, errors)
   check("goto definition is mapped", vim.fn.maparg("gd", "n", false, true).buffer == 1)
 
+  -- Saving keeps the style of the project
+  local style = { "package demo;", "", "class Four {", "    int  a;", "}" }
+  local four = vim.fs.dirname(main) .. "/Four.java"
+  vim.fn.writefile(style, four)
+  check("indent of a file with two spaces", vim.bo.shiftwidth == 2, vim.bo.shiftwidth)
+  vim.cmd.edit(four)
+  check("indent of a file with four spaces", vim.bo.shiftwidth == 4, vim.bo.shiftwidth)
+  wait_for("language server attached to the new file", function()
+    return vim.lsp.get_clients({ bufnr = 0, name = "jdtls" })[1]
+  end)
+  vim.api.nvim_buf_set_lines(0, 4, 4, true, { "    int  b;" })
+  vim.cmd.write()
+  table.insert(style, 5, "    int  b;")
+  check("saving does not reformat", vim.deep_equal(vim.fn.readfile(four), style), vim.fn.readfile(four))
+  vim.api.nvim_set_current_buf(buf)
+
   local row = line_of("String message") - 1
   local declaration = vim.api.nvim_buf_get_lines(buf, row, row + 1, true)[1]
   local begin = vim.uv.hrtime()
@@ -150,6 +166,20 @@ local function test()
   local _, err = ask("evaluate", { expression = "1 + 1", frameId = frame().id })
   check("evaluate says what it cannot do", err and vim.inspect(err):find("for now"), err)
 
+  local code = vim.api.nvim_get_current_win()
+  vim.fn.search("person")
+  press(" de")
+  wait_for("evaluate at the cursor", function()
+    return vim.bo.filetype == "dapui_hover" and vim.fn.getline(1):find("person")
+  end)
+  press("q")
+  wait_for("q closes it", function()
+    return vim.api.nvim_get_current_win() == code
+  end)
+  press(" dv")
+  check("go to the variables", vim.bo.filetype == "dapui_scopes", vim.bo.filetype)
+  press(" dv")
+  check("and back", vim.api.nvim_get_current_win() == code)
   go("<F20>")
   wait_for("step out", function()
     return #stops == 2 and frame() and frame().name == "App.main"
@@ -176,6 +206,27 @@ local function test()
     return ended == 1
   end)
   check("program output", output:find("2\n4\n6\n") and output:find("小明"), output)
+
+  local function panel()
+    local filetypes = {}
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
+      if filetype:find("^dap") then
+        table.insert(filetypes, filetype)
+      end
+    end
+    return table.concat(filetypes, " ")
+  end
+  wait_for("only the output is left when the program has ended", function()
+    return panel() == "dap-repl"
+  end)
+  press(" du")
+  check("the panel closes", panel() == "", panel())
+  press(" du")
+  check("the panel opens", panel() == "dap-repl", panel())
+  vim.cmd.wincmd("j")
+  press("q")
+  check("q closes the panel", panel() == "", panel())
 
   -- Change the code and debug again
   wait_for("session closed", function()
@@ -230,7 +281,7 @@ local function test()
   end
   break_at("assertEquals(3, sum)")
   output = ""
-  go(" rT")
+  go(" dt")
   local count = #stops + 1
   wait_for("debug one test: stopped", function()
     return #stops == count and frame() and frame().line == line_of("assertEquals(3, sum)")

@@ -38,16 +38,24 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 | 按鍵 | 替代按鍵 | 作用 |
 |---|---|---|
 | `Shift+F10` | `<leader>rr` | 執行 |
-| `Shift+F9` | `<leader>rd` | 除錯 |
-| `Ctrl+F2` | `<leader>rs` | 停止 |
-| | `<leader>rc` | 選擇要執行哪個 `main` |
-| `Ctrl+F8` | `<leader>rb` | 切換中斷點 |
-| `F7`／`F8`／`Shift+F8` | | 進入／逐行／跳出 |
-| `F9` | | 繼續，沒有在除錯時則開始除錯 |
-| `Alt+5` | `<leader>ru` | 開關除錯面板 |
-| | `<leader>rt` | 執行游標所在的測試，游標不在測試方法裡就跑整個類別 |
-| | `<leader>rT` | 除錯游標所在的測試 |
-| | `<leader>rm` | 選擇並執行 Maven 或 Gradle 的 task |
+|  | `<leader>rt` | 執行游標所在的測試，游標不在測試方法裡就跑整個類別 |
+|  | `<leader>rm` | 選擇並執行 Maven 或 Gradle 的 task |
+|  | `<leader>rc` | 選擇要執行哪個 `main` |
+| `Ctrl+F2` | `<leader>rs`、`<leader>ds` | 停止 |
+| `Shift+F9` |  | 除錯 |
+| `F9` | `<leader>dc` | 繼續，沒有在除錯時則開始除錯 |
+|  | `<leader>dt` | 除錯游標所在的測試 |
+| `Ctrl+F8` | `<leader>db` | 切換中斷點 |
+| `F8` | `<leader>dn` | 執行到下一行 |
+| `F7` | `<leader>di` | 進入方法 |
+| `Shift+F8` | `<leader>do` | 跳出方法 |
+|  | `<leader>de` | 顯示游標所在變數的值 |
+|  | `<leader>dv` | 移到變數清單，再按一次回到程式碼 |
+| `Alt+5` | `<leader>du` | 開關下方面板 |
+
+在變數清單裡，`Enter` 展開或收合，`q` 關閉面板。在「執行」的視窗按 `q`，會停止程式並關閉視窗。
+
+為了不改動專案原本的排版，存檔時不會自動排版 Java 檔。要排版時按 `<leader>cf`。
 
 補全、跳轉、改名等沿用 LazyVim 原本的按鍵（`gd`、`gr`、`<leader>ca`、`<leader>cr`…）。
 
@@ -76,6 +84,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 - `lazy.lua`：宣告需要的外掛，由 lazy.nvim 自動安裝。
 - `lua/javaide/server.lua`：安裝並啟動 Eclipse JDT Language Server。編譯和 classpath 都由它提供，所以除錯前不必再跑 Maven 或 Gradle。
 - `lua/javaide/run.lua`：選擇要跑什麼、執行、除錯。
+- `lua/javaide/panel.lua`：下方的除錯面板。
 - `lua/javaide/build.lua`：組出 Maven 和 Gradle 的指令。
 - `gradle/javaide.init.gradle`：執行 Gradle 時才套用的設定，不會改到專案。
 - `adapter/`：除錯器，只用 JDK 內建的 JDI，沒有外部套件。第一次使用時在本機編譯。

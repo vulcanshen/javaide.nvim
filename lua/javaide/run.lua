@@ -156,9 +156,7 @@ local function command(client, target, debug)
 end
 
 local function open_terminal(name, cmd, cwd)
-  if package.loaded.dapui then
-    require("dapui").close() -- one panel at the bottom at a time
-  end
+  require("javaide.panel").close() -- one panel at the bottom at a time
   local buf = vim.api.nvim_create_buf(false, true)
   -- Not Snacks.terminal: with the cursor in it, the first :qa only closes the terminal
   local win = vim.api.nvim_open_win(buf, false, { split = "below", win = -1, height = 12, style = "minimal" })
@@ -168,6 +166,7 @@ local function open_terminal(name, cmd, cwd)
   end)
   vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 }) -- follow the output
   running = { buf = buf, job = job }
+  vim.keymap.set("n", "q", M.stop, { buffer = buf, desc = "Stop and Close" })
 end
 
 --- Starts what choose returns, and makes it the selected run configuration.

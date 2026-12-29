@@ -39,16 +39,26 @@ All in normal mode.
 | Key | Or | What it does |
 |---|---|---|
 | `Shift+F10` | `<leader>rr` | Run |
-| `Shift+F9` | `<leader>rd` | Debug |
-| `Ctrl+F2` | `<leader>rs` | Stop |
-| | `<leader>rc` | Choose which `main` to run |
-| `Ctrl+F8` | `<leader>rb` | Toggle a breakpoint |
-| `F7` / `F8` / `Shift+F8` | | Step into / over / out |
-| `F9` | | Resume, or start debugging |
-| `Alt+5` | `<leader>ru` | Show or hide the debug panel |
-| | `<leader>rt` | Run the test under the cursor, or the whole class when the cursor is not in a test method |
-| | `<leader>rT` | Debug the test under the cursor |
-| | `<leader>rm` | Pick a Maven or Gradle task and run it |
+|  | `<leader>rt` | Run the test under the cursor, or the whole class when the cursor is not in a test method |
+|  | `<leader>rm` | Pick a Maven or Gradle task and run it |
+|  | `<leader>rc` | Choose which `main` to run |
+| `Ctrl+F2` | `<leader>rs`, `<leader>ds` | Stop |
+| `Shift+F9` |  | Debug |
+| `F9` | `<leader>dc` | Continue, or start debugging |
+|  | `<leader>dt` | Debug the test under the cursor |
+| `Ctrl+F8` | `<leader>db` | Toggle a breakpoint |
+| `F8` | `<leader>dn` | Next line (step over) |
+| `F7` | `<leader>di` | Step into |
+| `Shift+F8` | `<leader>do` | Step out |
+|  | `<leader>de` | Show the value of the variable under the cursor |
+|  | `<leader>dv` | Go to the list of variables, and back |
+| `Alt+5` | `<leader>du` | Show or hide the panel |
+
+In the list of variables, `Enter` expands or collapses, and `q` closes the panel. In the window of Run, `q` stops the
+program and closes the window.
+
+Java files are not formatted when you save them, so that the style of your project stays as it is. `<leader>cf` formats
+one.
 
 Completion, navigation, renaming and so on keep LazyVim's own keys (`gd`, `gr`, `<leader>ca`, `<leader>cr`…).
 
@@ -81,6 +91,7 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 - `lua/javaide/server.lua` installs and starts the Eclipse JDT Language Server. It also compiles the code and provides the
   classpath, so debugging a `main` does not wait for Maven or Gradle.
 - `lua/javaide/run.lua` picks what to run, and runs or debugs it.
+- `lua/javaide/panel.lua` is the panel at the bottom while debugging.
 - `lua/javaide/build.lua` puts together the Maven and Gradle commands.
 - `gradle/javaide.init.gradle` is applied to the Gradle builds it starts. Your project is not changed.
 - `adapter/` is the debugger. It only uses JDI, which is part of the JDK, and is compiled on your machine on first use.
