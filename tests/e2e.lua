@@ -492,6 +492,35 @@ local function test()
   )
   check("Enter goes to a test that passed", passed:find("void nested"), passed)
 
+  -- Searching for a class
+  local function search(name)
+    vim.cmd.edit(main)
+    press(" sc")
+    local picker = wait_for("search for a class opens", function()
+      return Snacks.picker.get({ source = "lsp_workspace_symbols" })[1]
+    end)
+    picker.input:set(nil, name)
+    picker:find()
+    wait_for("classes found: " .. name, function()
+      return not picker:is_active() and picker:count() > 0 and picker:items()[1].name:find(name, 1, true)
+    end)
+    return picker, picker:items()
+  end
+  local picker, found = search("App")
+  local files = vim.tbl_map(function(item)
+    return item.file
+  end, found)
+  check("class of the project first", found[1].name == "App" and files[1]:find("App.java", 1, true), files)
+  check("classes of the JDK after it", files[#files]:find("^jdt:"), files)
+  picker:close()
+  picker, found = search("ArrayList")
+  check("exact name first", found[1].name == "ArrayList", found[1].name)
+  picker:action("confirm")
+  wait_for("the class of the JDK opens", function()
+    return vim.api.nvim_buf_get_name(0):find("^jdt:") and line_of("class ArrayList") > 0
+  end)
+  vim.cmd.edit(main)
+
   -- Build tasks
   answer = gradle and "run" or "compile"
   press(" rm")

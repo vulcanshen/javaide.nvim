@@ -58,10 +58,13 @@ All in normal mode.
 |  | `<leader>dv` | Go to the list of variables, and back |
 | | `<leader>dk` | Go to the terminal of the program, ready to type, and back |
 | | `<leader>da` | Attach to a running JVM |
+| | `<leader>sc` | Search for a class: those of the project first, then libraries and the JDK |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
 
 When tests have run, their results are listed beside the output, failures first. `Enter` goes to the line that failed, or
 to the test if it passed.
+
+`<leader>sc` is only changed in Java files. LazyVim's command history is also on `<leader>:`.
 
 In the list of variables, `Enter` expands or collapses, and `q` closes the panel. In the window of Run, `q` stops the
 program and closes the window.

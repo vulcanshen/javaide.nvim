@@ -121,6 +121,10 @@ function M.setup()
     pattern = "java",
     callback = function(event)
       set_indent(event.buf)
+      -- Only here: elsewhere it stays LazyVim's command history, which is also on <leader>:
+      vim.keymap.set("n", "<leader>sc", function()
+        require("javaide.classes").search()
+      end, { buffer = event.buf, desc = "Search Class" })
       vim.b[event.buf].autoformat = false -- saving, which every run does, must not rewrite the project's style
       require("javaide.server").attach(event.buf)
     end,
