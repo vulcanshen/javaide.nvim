@@ -17,6 +17,7 @@ nvim --headless -c "luafile tests/install.lua" || exit 1
 copies=$(mktemp -d)
 cp -R tests/fixtures/maven tests/fixtures/gradle tests/fixtures/gradle-kts "$copies"
 cp -R tests/fixtures/gradle/src "$copies/gradle-kts" # the same project with Kotlin build scripts
+echo "*" > "$copies/.ignore" # projects are found in a folder that Git or rg ignores, too
 echo "Projects and logs: $copies"
 
 # Each has its own cache: Neovim's cache of compiled Lua is not made for several first starts at once

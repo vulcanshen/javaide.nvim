@@ -47,7 +47,11 @@ end
 local function choose_main(client)
   local paths = vim.tbl_filter(vim.uv.fs_stat, source_paths(client))
   local result = util.await(function(done)
-    vim.system(vim.list_extend({ "rg", "-l", "-tjava", [[\bvoid\s+main\s*\(]], "--" }, paths), { text = true }, done)
+    vim.system(
+      vim.list_extend({ "rg", "--no-ignore", "-l", "-tjava", [[\bvoid\s+main\s*\(]], "--" }, paths),
+      { text = true },
+      done
+    )
   end)
   local current = vim.api.nvim_buf_get_name(0)
   local found = {}
