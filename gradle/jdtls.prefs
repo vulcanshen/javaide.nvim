@@ -1,0 +1,3 @@
+# Compiler options of the language server for Gradle projects. It does not read those of the build, and Spring needs the
+# names of parameters, for which its Gradle plugin compiles with -parameters.
+org.eclipse.jdt.core.compiler.codegen.methodParameters=generate

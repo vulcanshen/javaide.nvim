@@ -33,8 +33,11 @@ local function press(keys)
   vim.api.nvim_feedkeys(vim.keycode(keys), "mx", false)
 end
 
-local answer = "demo.App"
+local answer, offered = "demo.App", nil
 vim.ui.select = function(items, opts, done)
+  offered = vim.tbl_map(function(item)
+    return item.file or item
+  end, items)
   for _, item in ipairs(items) do
     if item.name == answer then
       return done(item)
@@ -361,8 +364,11 @@ local function test()
     "package demo;",
     "",
     "public class Echo {",
-    "  public static void main(String[] args) {",
+    "  public static void main(String[] args) throws Exception {",
     [[    System.out.println("x".repeat(500));]],
+    '    var main = Echo.class.getMethod("main", String[].class);',
+    '    System.out.println("parameter: " + main.getParameters()[0].getName());',
+    '    System.out.println("tests: " + Echo.class.getResource("AppTest.class"));',
     "    String line = new java.util.Scanner(System.in).nextLine();",
     '    System.out.println("got " + line);',
     "  }",
@@ -378,6 +384,10 @@ local function test()
   wait_for("other main chosen", function()
     return vim.fn.execute("messages"):find("Run configuration: demo.Echo", 1, true)
   end)
+  local first = table.remove(offered, 1)
+  local sorted = vim.deepcopy(offered)
+  table.sort(sorted)
+  check("the current file is offered first, then in order", first:find("Echo") and vim.deep_equal(offered, sorted), offered)
   break_at("got")
   local count = #stops + 1
   stale = nil
@@ -406,6 +416,9 @@ local function test()
   local open_panels = panel()
   check("variables and threads when stopped", open_panels:find("scopes") and open_panels:find("stacks"), open_panels)
   check("output is as wide as its window", widest == width, { widest, width })
+  check("the tests are not in the classpath of a main", output():find("tests: null", 1, true), output())
+  local parameter = project == "maven" and "arg0" or "args" -- Maven's own setting is used, and it is off
+  check("names of parameters", output():find("parameter: " .. parameter, 1, true), output())
   check("the program got it", locals().line.value == '"小明 hello"', locals())
   press("<F26>")
   wait_for("Echo stopped", function()
@@ -485,6 +498,30 @@ local function test()
   vim.wait(300)
   check("the other program goes on", not other:is_closing())
   other:kill(9)
+
+  -- A main among the tests
+  local helper = vim.fs.dirname((main:gsub("src/main", "src/test"))) .. "/Helper.java"
+  vim.fn.writefile({
+    "package demo;",
+    "",
+    "public class Helper {",
+    "  public static void main(String[] args) {",
+    "    System.out.println(org.junit.jupiter.api.Test.class);",
+    "  }",
+    "}",
+  }, helper)
+  vim.cmd.edit(helper)
+  wait_for("language server attached to Helper", function()
+    return vim.lsp.get_clients({ bufnr = 0, name = "jdtls" })[1]
+  end)
+  answer = "demo.Helper"
+  press(" rc")
+  wait_for("main among the tests chosen", function()
+    return vim.fn.execute("messages"):find("Run configuration: demo.Helper", 1, true)
+  end)
+  press("<F22>")
+  shows("it has the libraries of the tests", "interface org.junit.jupiter.api.Test")
+  vim.fn.delete(helper)
   vim.fn.delete(echo)
 
   -- Tests, through Maven or Gradle

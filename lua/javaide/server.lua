@@ -63,6 +63,9 @@ local function config(root)
   end
   local system = jit.os == "OSX" and "mac" or "linux"
   local arch = jit.arch == "arm64" and "_arm" or ""
+  local gradle = vim.iter({ "settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts" }):any(function(name)
+    return vim.uv.fs_stat(root .. "/" .. name) ~= nil
+  end)
   local workspace = vim.fs.basename(root) .. "-" .. vim.fn.sha256(root):sub(1, 8)
 
   return {
@@ -88,6 +91,7 @@ local function config(root)
     settings = {
       java = {
         configuration = { runtimes = runtimes, updateBuildConfiguration = "automatic" },
+        settings = gradle and { url = vim.api.nvim_get_runtime_file("gradle/jdtls.prefs", false)[1] } or nil,
         -- Gradle rarely supports the newest JDK, which the server itself runs on
         import = { gradle = { java = { home = vim.env.JAVA_HOME } } },
       },

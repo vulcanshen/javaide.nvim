@@ -55,7 +55,9 @@ local function choose_main(client)
   end)
   local current = vim.api.nvim_buf_get_name(0)
   local found = {}
-  for _, file in ipairs(vim.split(result.stdout, "\n", { trimempty = true })) do
+  local files = vim.split(result.stdout, "\n", { trimempty = true })
+  table.sort(files) -- rg returns them in any order. This also puts src/main before src/test
+  for _, file in ipairs(files) do
     local package
     for line in io.lines(file) do
       package = line:match("^%s*package%s+([%w_.]+)")
@@ -153,15 +155,27 @@ local function command(client, target, debug, opts)
     return
   end
   local uri = vim.uri_from_fname(target.file)
-  local paths = server.command(client, "java.project.getClasspaths", uri, vim.json.encode({ scope = "runtime" }))
-  local VM = "org.eclipse.jdt.ls.core.vm.location"
-  local cmd = { server.command(client, "java.project.getSettings", uri, { VM })[VM] .. "/bin/java" }
+  local in_tests = server.command(client, "java.project.isTestFile", uri)
+  local scope = vim.json.encode({ scope = in_tests and "test" or "runtime" })
+  local paths = server.command(client, "java.project.getClasspaths", uri, scope)
+  local VM, ENTRIES = "org.eclipse.jdt.ls.core.vm.location", "org.eclipse.jdt.ls.core.classpathEntries"
+  local settings = server.command(client, "java.project.getSettings", uri, { VM, ENTRIES })
+  -- With Gradle, the classes of the tests are always in the classpath, but not the libraries they need
+  local tests = {}
+  for _, entry in ipairs(in_tests and {} or settings[ENTRIES] or {}) do
+    if entry.output and (entry.attributes or {}).test == "true" then
+      tests[entry.output] = true
+    end
+  end
+  local cmd = { settings[VM] .. "/bin/java" }
   if debug then
     table.insert(cmd, build.JDWP)
   end
   vim.list_extend(cmd, opts.vm)
-  local classpath = table.concat(vim.list_extend(paths.classpaths, paths.modulepaths), ":")
-  vim.list_extend(cmd, { "-cp", classpath, target.class })
+  local classpath = vim.tbl_filter(function(path)
+    return not tests[path]
+  end, vim.list_extend(paths.classpaths, paths.modulepaths))
+  vim.list_extend(cmd, { "-cp", table.concat(classpath, ":"), target.class })
   return vim.list_extend(cmd, opts.args)
 end
 
