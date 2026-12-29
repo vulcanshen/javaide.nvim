@@ -338,6 +338,7 @@ local function test()
     "",
     "public class Echo {",
     "  public static void main(String[] args) {",
+    [[    System.out.println("x".repeat(500));]],
     "    String line = new java.util.Scanner(System.in).nextLine();",
     '    System.out.println("got " + line);',
     "  }",
@@ -369,6 +370,12 @@ local function test()
   wait_for("stops after the input", function()
     return #stops == count and frame()
   end)
+  local widest = 0
+  for _, l in ipairs(vim.split(output(), "\n")) do
+    widest = math.max(widest, #l:match("^x*"))
+  end
+  local width = vim.api.nvim_win_get_width(vim.fn.win_findbuf(dap.session().term_buf)[1])
+  check("output is as wide as its window", widest == width, { widest, width })
   check("the program got it", locals().line.value == '"小明 hello"', locals())
   press("<F26>")
   wait_for("Echo stopped", function()
@@ -405,6 +412,34 @@ local function test()
     return #stops == count and frame()
   end)
   check("attach: variables", tonumber(locals().i.value) > 0, locals())
+  press(" df")
+  check("go to the threads", vim.bo.filetype == "dapui_stacks", vim.bo.filetype)
+  wait_for("threads are listed", function()
+    return vim.api.nvim_buf_line_count(0) > 3
+  end)
+  vim.cmd("normal! gg")
+  local shown = 0
+  wait_for("no empty lines between threads", function()
+    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, true)
+    shown = #vim.tbl_filter(function(line)
+      return line:find("%S")
+    end, lines)
+    return shown > 2 and vim.api.nvim_win_text_height(0, {}).all == shown
+  end)
+  Snacks.zen.zoom() -- <leader>wm, which LazyVim only maps when there is a screen
+  check("zoom", vim.api.nvim_win_get_config(0).relative ~= "" and vim.bo.filetype == "dapui_stacks")
+  press("q")
+  check("q ends the zoom only", vim.api.nvim_win_get_config(0).relative == "" and panel():find("dapui_stacks"), panel())
+  vim.api.nvim_set_current_win(vim.fn.win_findbuf(vim.fn.bufnr("DAP Stacks"))[1])
+  vim.cmd("normal! gg")
+  vim.fn.search("Echo")
+  press("<CR>")
+  check("Enter goes to the code of a frame", vim.api.nvim_buf_get_name(0):find("Echo.java", 1, true))
+  dap.clear_breakpoints()
+  press(" dc")
+  wait_for("variables are cleared when the program goes on", function()
+    return vim.api.nvim_buf_line_count(vim.fn.bufnr("DAP Scopes")) == 1
+  end)
   press("<F26>")
   wait_for("attach: left", function()
     return dap.session() == nil and panel() == ""

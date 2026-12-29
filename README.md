@@ -56,6 +56,7 @@ All in normal mode.
 |  | `<leader>dx` | Type an expression and evaluate it |
 |  | `<leader>dw` | Set a condition: only stop when it is true |
 |  | `<leader>dv` | Go to the list of variables, and back |
+| | `<leader>df` | Go to the threads and frames, and back. `Enter` goes to the code of a frame |
 | | `<leader>dk` | Go to the terminal of the program, ready to type, and back |
 | | `<leader>da` | Attach to a running JVM |
 | | `<leader>sc` | Search for a class: those of the project first, then libraries and the JDK |
@@ -65,6 +66,8 @@ When tests have run, their results are listed beside the output, failures first.
 to the test if it passed.
 
 `<leader>sc` is only changed in Java files. LazyVim's command history is also on `<leader>:`.
+
+While debugging, the variables and the terminal are at the bottom, the threads on the right. In each of them, `<leader>wm` (from LazyVim) zooms in and out.
 
 In the list of variables, `Enter` expands or collapses, and `q` closes the panel. In the window of Run, `q` stops the
 program and closes the window.

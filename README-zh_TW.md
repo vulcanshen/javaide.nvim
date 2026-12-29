@@ -55,6 +55,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |  | `<leader>dx` | 輸入一個運算式並計算 |
 |  | `<leader>dw` | 設定條件，符合時才停下 |
 |  | `<leader>dv` | 移到變數清單，再按一次回到程式碼 |
+| | `<leader>df` | 移到執行緒和呼叫堆疊，再按一次回到原處。按 `Enter` 跳到那一層的程式碼 |
 | | `<leader>dk` | 移到程式的終端機，可以直接輸入，再按一次回到原處 |
 | | `<leader>da` | 連到執行中的 JVM |
 | | `<leader>sc` | 搜尋類別，專案自己的排在前面，接著是套件和 JDK 的 |
@@ -63,6 +64,8 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 測試跑完後，輸出旁邊會列出結果，失敗的排在最前面。在清單裡按 `Enter`，會跳到失敗的那一行，或通過的那個測試。
 
 `<leader>sc` 只在 Java 檔裡是搜尋類別。LazyVim 原本放在這裡的指令歷史，用 `<leader>:` 也能開。
+
+除錯時，變數和終端機在下方，執行緒在右邊。游標移進去後，按 `<leader>wm`（LazyVim 內建）可以放大，再按一次還原。
 
 在變數清單裡，`Enter` 展開或收合，`q` 關閉面板。在「執行」的視窗按 `q`，會停止程式並關閉視窗。
 

@@ -97,6 +97,7 @@ function M.setup()
     { { "<leader>dx" }, debugger(evaluate), "Evaluate Expression" },
     { { "<leader>dw" }, debugger(set_condition), "Break Only When (Condition)" },
     { { "<leader>dv" }, debugger(panel.variables), "Go to Variables / Back" },
+    { { "<leader>df" }, debugger(panel.threads), "Go to Threads and Frames / Back" },
     { { "<leader>dk" }, debugger(panel.input), "Type into the Program (Keyboard) / Back" },
     { { "<leader>da" }, debugger(run.attach), "Attach to a Running JVM" },
     { { "<M-5>", "<leader>du" }, debugger(panel.toggle), "Toggle Panel" },

@@ -1,8 +1,9 @@
--- The panel at the bottom: stack, variables and the terminal of the program while debugging, only the
--- terminal afterwards.
+-- The panels: variables and the terminal of the program at the bottom and threads on the right while
+-- debugging, only the terminal afterwards.
 local M = {}
 
-local DEBUGGING, OUTPUT = 1, 2
+local DEBUGGING, OUTPUT = { 1, 2 }, { 3 } -- numbers of layouts, see setup()
+local PANELS = { "dapui_stacks", "dapui_scopes", "javaide-output" } -- filetypes
 local terminal ---@type integer? buffer
 
 local function window(filetype)
@@ -30,9 +31,69 @@ local function new_terminal()
   })
 end
 
-local function open(layout)
+--- Ends LazyVim's zoom (<leader>wm) of a panel, which must not outlive the window it belongs to.
+local function unzoom()
+  local zoomed = false
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
+    if vim.tbl_contains(PANELS, filetype) and vim.api.nvim_win_get_config(win).relative ~= "" then
+      vim.api.nvim_win_close(win, true)
+      zoomed = true
+    end
+  end
+  return zoomed
+end
+
+local function open(layouts)
+  unzoom()
   require("dapui").close()
-  require("dapui").open({ layout = layout })
+  for _, layout in ipairs(layouts) do
+    require("dapui").open({ layout = layout })
+  end
+  for _, filetype in ipairs(PANELS) do
+    local win = window(filetype)
+    if win then -- no empty columns on the left
+      vim.wo[win][0].signcolumn = "no"
+      vim.wo[win][0].statuscolumn = ""
+    end
+  end
+  local output = window("javaide-output")
+  if output then -- follow the newest output
+    vim.api.nvim_win_set_cursor(output, { vim.api.nvim_buf_line_count(terminal), 0 })
+  end
+end
+
+--- nvim-dap-ui separates threads by empty lines, most of which have nothing else to show.
+local function hide_empty_lines(buf)
+  local namespace = vim.api.nvim_create_namespace("javaide_panel")
+  vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, true)) do
+    if not line:find("%S") then
+      vim.api.nvim_buf_set_extmark(buf, namespace, i - 1, 0, { conceal_lines = "" })
+    end
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    vim.wo[win][0].conceallevel = 2
+    vim.wo[win][0].concealcursor = "n"
+  end
+end
+
+--- What was shown when the program was stopped is out of date once it runs. Not for a step that ends at once.
+local function clear_when_running()
+  vim.defer_fn(function()
+    local session = require("dap").session()
+    if session and not session.stopped_thread_id then
+      for _, filetype in ipairs({ "dapui_scopes", "dapui_stacks" }) do
+        local win = window(filetype)
+        if win then
+          local buf = vim.api.nvim_win_get_buf(win)
+          vim.bo[buf].modifiable = true
+          vim.api.nvim_buf_set_lines(buf, 0, -1, true, {})
+          vim.bo[buf].modifiable = false
+        end
+      end
+    end
+  end, 300)
 end
 
 function M.setup()
@@ -40,20 +101,16 @@ function M.setup()
   local function buffer()
     return terminal
   end
-  require("dap").defaults.javaide.terminal_win_cmd = buffer
+  require("dap").defaults.javaide.terminal_win_cmd = function()
+    return terminal, window("javaide-output") -- the program is told the width of this window
+  end
   require("dapui").register_element("javaide_output", { render = function() end, buffer = buffer })
   require("dapui").setup({
     controls = { enabled = false }, -- buttons for the mouse
+    element_mappings = { stacks = { open = { "<CR>", "o" }, expand = "<Nop>" } },
     layouts = {
-      {
-        position = "bottom",
-        size = 12,
-        elements = {
-          { id = "stacks", size = 0.2 },
-          { id = "scopes", size = 0.4 },
-          { id = "javaide_output", size = 0.4 },
-        },
-      },
+      { position = "right", size = 0.25, elements = { "stacks" } },
+      { position = "bottom", size = 12, elements = { "scopes", "javaide_output" } },
       { position = "bottom", size = 12, elements = { "javaide_output" } },
     },
   })
@@ -67,14 +124,35 @@ function M.setup()
       end
     end
   end
+  for _, request in ipairs({ "continue", "next", "stepIn", "stepOut" }) do
+    listeners.after[request].javaide = clear_when_running
+  end
   listeners.after.event_output.javaide = function(_, body) -- of the debugger, not of the program
     require("javaide.util").notify(vim.trim(body.output), vim.log.levels.WARN)
   end
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("javaide_panel", {}),
-    pattern = { "dapui_stacks", "dapui_scopes", "javaide-output" },
+    pattern = PANELS,
     callback = function(event)
-      vim.keymap.set("n", "q", M.close, { buffer = event.buf, desc = "Close Panel" })
+      vim.keymap.set("n", "q", function()
+        if not unzoom() then
+          M.close()
+        end
+      end, { buffer = event.buf, desc = "Close Panel" })
+      if event.match == "dapui_stacks" then
+        for key, flags in pairs({ j = "W", k = "bW" }) do -- not onto the hidden lines
+          vim.keymap.set("n", key, function()
+            vim.fn.search("^.*\\S", flags)
+          end, { buffer = event.buf })
+        end
+        vim.api.nvim_buf_attach(event.buf, false, {
+          on_lines = vim.schedule_wrap(function()
+            if vim.api.nvim_buf_is_valid(event.buf) then
+              hide_empty_lines(event.buf)
+            end
+          end),
+        })
+      end
     end,
   })
 end
@@ -94,6 +172,7 @@ end
 function M.close()
   require("javaide.results").close()
   if package.loaded.dapui then
+    unzoom()
     require("dapui").close()
   end
 end
@@ -120,6 +199,11 @@ end
 --- Moves the cursor to the variables, or back.
 function M.variables()
   go("dapui_scopes")
+end
+
+--- Moves the cursor to the threads, or back.
+function M.threads()
+  go("dapui_stacks")
 end
 
 --- Moves the cursor to the terminal, ready to type, or back.
