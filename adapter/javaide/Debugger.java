@@ -21,11 +21,7 @@ import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.StepRequest;
 import com.sun.source.tree.ExpressionTree;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,7 +29,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /** One debuggee: launches it, and translates between JDI and DAP. */
 final class Debugger {
@@ -65,10 +63,11 @@ final class Debugger {
   private final Variables variables = new Variables();
   private List<String> sourcePaths = List.of();
   private long nextBreakpoint = 1;
-  private volatile Process process;
+  private final CompletableFuture<Optional<ProcessHandle>> process = new CompletableFuture<>();
   private volatile VirtualMachine vm;
   private EventSet start;
   private boolean configured;
+  private volatile boolean attached;
 
   synchronized Map<String, Object> handle(String command, Map<String, Object> args) throws Exception {
     switch (command) {
@@ -77,6 +76,7 @@ final class Debugger {
             "supportsConditionalBreakpoints", true);
       }
       case "launch" -> launch(args);
+      case "attach" -> attach(args);
       case "configurationDone" -> {
         configured = true;
         if (start != null) start.resume();
@@ -121,22 +121,26 @@ final class Debugger {
     return Map.of();
   }
 
+  /** Ends the program, or only leaves it if it was running before. */
   void kill() {
-    if (process == null) return;
     try {
-      if (vm != null) vm.exit(1); // a Gradle daemon started it, it is not below our process
+      if (vm != null && attached) vm.dispose();
+      else if (vm != null) vm.exit(1); // a Gradle daemon started it, it is not below the process in the terminal
     } catch (VMDisconnectedException e) {
       // ended already
     }
-    process.descendants().forEach(ProcessHandle::destroyForcibly);
-    process.destroyForcibly();
+    process.getNow(Optional.empty()).ifPresent(running -> {
+      running.descendants().forEach(ProcessHandle::destroyForcibly);
+      running.destroyForcibly();
+    });
   }
 
   // Launching -----------------------------------------------------------------
 
   /**
-   * Runs a command, in which @ADDRESS@ stands for where a JVM started by it (or by the build tool it
-   * runs) has to connect to be debugged. That can be long after the command started, or never.
+   * Has the editor run a command in its terminal, in which @ADDRESS@ stands for where a JVM started by it
+   * (or by the build tool it runs) has to connect to be debugged. That can be long after the command
+   * started, or never.
    */
   private void launch(Map<String, Object> args) throws Exception {
     sourcePaths = strings(args, "sourcePaths");
@@ -148,28 +152,62 @@ final class Debugger {
     String address = "127.0.0.1:" + listening.substring(listening.lastIndexOf(':') + 1);
 
     var command = strings(args, "command").stream().map(part -> part.replace("@ADDRESS@", address)).toList();
-    var builder = new ProcessBuilder(command).directory(new File(args.get("cwd").toString()));
     // An empty Lua table arrives as a list
-    if (args.get("environment") instanceof Map<?, ?> environment) {
-      environment.forEach((name, value) -> builder.environment().put(name.toString(), value.toString()));
-    }
-    process = builder.start();
-    process.getOutputStream().close();
-    var pumps = List.of(pump(process.getInputStream(), "stdout"), pump(process.getErrorStream(), "stderr"));
-    process.onExit().thenRun(() -> stopListening(connector, options)); // ends a pending accept()
+    var environment = args.get("environment") instanceof Map<?, ?> map ? map : Map.of();
+    Main.request("runInTerminal", Map.of("args", command, "cwd", args.get("cwd"), "env", environment));
+    Thread.ofPlatform().daemon().start(() -> {
+      awaitExit(process.join());
+      stopListening(connector, options); // ends a pending accept()
+    });
     Thread.ofPlatform().name("events").start(() -> {
       try {
         VirtualMachine connected = connector.accept(options);
         stopListening(connector, options);
-        synchronized (this) {
-          vm = connected;
-        }
-        Main.event("initialized", Map.of());
-        run();
+        run(connected);
       } catch (IOException | IllegalConnectorArgumentsException e) {
         // the command ended without starting a JVM to debug: its output tells why
       }
-      finish(pumps);
+      awaitExit(process.join());
+      Main.event("terminated", Map.of());
+    });
+  }
+
+  /** The answer to runInTerminal. */
+  void started(Map<String, Object> response) {
+    if (Boolean.TRUE.equals(response.get("success"))) {
+      process.complete(ProcessHandle.of(number(Main.asMap(response.get("body")), "processId")));
+    } else {
+      process.complete(Optional.empty());
+    }
+  }
+
+  /** ProcessHandle.onExit() can take seconds to notice for a process that is not our child. */
+  private static void awaitExit(Optional<ProcessHandle> process) {
+    try {
+      while (process.isPresent() && process.get().isAlive()) Thread.sleep(50);
+    } catch (InterruptedException e) {
+      // nobody does that
+    }
+  }
+
+  private void attach(Map<String, Object> args) throws Exception {
+    sourcePaths = strings(args, "sourcePaths");
+    var connector = Bootstrap.virtualMachineManager().attachingConnectors().stream()
+        .filter(c -> c.name().equals("com.sun.jdi.SocketAttach")).findFirst().orElseThrow();
+    var options = connector.defaultArguments();
+    options.get("hostname").setValue(args.get("host").toString());
+    options.get("port").setValue(args.get("port").toString());
+    options.get("timeout").setValue("3000");
+    VirtualMachine connected;
+    try {
+      connected = connector.attach(options);
+    } catch (IOException e) {
+      throw new IOException("Nothing to debug at " + args.get("host") + ":" + args.get("port") + " (" + e.getMessage() + ")");
+    }
+    attached = true;
+    Thread.ofPlatform().name("events").start(() -> {
+      run(connected);
+      Main.event("terminated", Map.of());
     });
   }
 
@@ -181,22 +219,13 @@ final class Debugger {
     }
   }
 
-  private static Thread pump(InputStream in, String category) {
-    return Thread.ofPlatform().name(category).start(() -> {
-      var buffer = new char[8192];
-      try (var reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-        for (int n = reader.read(buffer); n >= 0; n = reader.read(buffer)) {
-          Main.event("output", Map.of("category", category, "output", new String(buffer, 0, n)));
-        }
-      } catch (IOException e) {
-        // the program was killed
-      }
-    });
-  }
-
   // Events --------------------------------------------------------------------
 
-  private void run() {
+  private void run(VirtualMachine connected) {
+    synchronized (this) {
+      vm = connected;
+    }
+    Main.event("initialized", Map.of());
     try {
       while (true) {
         EventSet events = vm.eventQueue().remove();
@@ -205,17 +234,6 @@ final class Debugger {
     } catch (VMDisconnectedException | InterruptedException e) {
       // the program ended
     }
-  }
-
-  private void finish(List<Thread> pumps) {
-    try {
-      int code = process.waitFor();
-      for (var pump : pumps) pump.join();
-      Main.event("exited", Map.of("exitCode", (long) code));
-    } catch (InterruptedException e) {
-      // fall through
-    }
-    Main.event("terminated", Map.of());
   }
 
   /** Returns whether the program stays suspended. */

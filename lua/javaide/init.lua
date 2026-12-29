@@ -97,6 +97,8 @@ function M.setup()
     { { "<leader>dx" }, debugger(evaluate), "Evaluate Expression" },
     { { "<leader>dw" }, debugger(set_condition), "Break Only When (Condition)" },
     { { "<leader>dv" }, debugger(panel.variables), "Go to Variables / Back" },
+    { { "<leader>dk" }, debugger(panel.input), "Type into the Program (Keyboard) / Back" },
+    { { "<leader>da" }, debugger(run.attach), "Attach to a Running JVM" },
     { { "<M-5>", "<leader>du" }, debugger(panel.toggle), "Toggle Panel" },
   }
   for _, key in ipairs(keys) do
@@ -121,13 +123,6 @@ function M.setup()
       set_indent(event.buf)
       vim.b[event.buf].autoformat = false -- saving, which every run does, must not rewrite the project's style
       require("javaide.server").attach(event.buf)
-    end,
-  })
-  vim.api.nvim_create_autocmd("FileType", {
-    group = group,
-    pattern = "dap-repl",
-    callback = function(event)
-      vim.b[event.buf].completion = false -- blink.cmp would take <CR> from the prompt
     end,
   })
 end

@@ -56,6 +56,8 @@ All in normal mode.
 |  | `<leader>dx` | Type an expression and evaluate it |
 |  | `<leader>dw` | Set a condition: only stop when it is true |
 |  | `<leader>dv` | Go to the list of variables, and back |
+| | `<leader>dk` | Go to the terminal of the program, ready to type, and back |
+| | `<leader>da` | Attach to a running JVM |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
 
 When tests have run, their results are listed beside the output, failures first. `Enter` goes to the line that failed, or
@@ -91,6 +93,16 @@ Environment variables are used for everything you run. JVM options and program a
 for tests and tasks, set them in Maven or Gradle. The file is kept in Neovim's data folder and not in the project, so it
 cannot be committed by accident. It is not encrypted.
 
+## Attach to a running program
+
+Start the program with this JVM option:
+
+```sh
+java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
+```
+
+Then press `<leader>da` and enter its address. Stop only disconnects, the program goes on.
+
 ## Supported projects
 
 - Maven (`pom.xml`), including multi-module projects.
@@ -104,8 +116,6 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 
 - Expressions can call methods, but not contain lambdas or change variables. Only the current thread runs meanwhile: a
   method that waits for another thread hangs, and Stop is the way out.
-- No attaching to a program that is already running.
-- A program being debugged cannot read from the keyboard. Use Run for that.
 - A project cannot be open in two Neovims at the same time.
 - Gradle projects get a `bin/` folder. Add it to your `.gitignore`.
 - No Windows support.

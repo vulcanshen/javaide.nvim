@@ -18,6 +18,7 @@ local M = {}
 
 local selected = {} ---@type table<string, javaide.Target> by project root
 local running ---@type { buf: integer, job: integer }?
+local address = "localhost:5005" -- last attached to
 local debugged ---@type fun(win: integer)? shows the test results of the debug session
 
 --- Inside async.
@@ -234,6 +235,7 @@ local function start(choose, debug)
     local ended = show_results(target, sources)
     if debug then
       debugged = ended
+      require("javaide.panel").start()
       require("dap").run({
         type = "javaide",
         request = "launch",
@@ -271,6 +273,33 @@ end
 
 function M.run_task()
   start(choose_task, false)
+end
+
+function M.attach()
+  util.async(function()
+    local client = server.client()
+    local answer = util.await(function(done)
+      vim.ui.input({ prompt = "Attach to", default = address }, done)
+    end)
+    if not answer or answer == "" then
+      return
+    end
+    address = answer
+    local host, port = answer:match("^(.-):?(%d+)$")
+    if not port then
+      error("Not a host and port: " .. answer, 0)
+    end
+    stop_and_wait()
+    require("javaide.panel").start()
+    require("dap").run({
+      type = "javaide",
+      request = "attach",
+      name = answer,
+      host = host ~= "" and host or "localhost",
+      port = port,
+      sourcePaths = source_paths(client),
+    })
+  end)
 end
 
 function M.edit_options()

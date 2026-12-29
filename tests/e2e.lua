@@ -102,7 +102,7 @@ local function test()
   vim.cmd.close() -- not saved: running does that
 
   -- Debugging
-  local stops, output, ended = {}, "", 0
+  local stops, ended = {}, 0
   local function break_at(text)
     vim.api.nvim_set_current_win(vim.fn.bufwinid(buf))
     vim.api.nvim_win_set_cursor(0, { line_of(text), 0 })
@@ -114,8 +114,12 @@ local function test()
   dap.listeners.after.event_stopped.test = function(_, body)
     stops[#stops + 1] = body
   end
-  dap.listeners.after.event_output.test = function(_, body)
-    output = output .. body.output
+  local function output()
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[b].filetype == "javaide-output" then
+        return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, true), "\n")
+      end
+    end
   end
   dap.listeners.after.event_terminated.test = function()
     ended = ended + 1
@@ -259,26 +263,26 @@ local function test()
   wait_for("program ended", function()
     return ended == 1
   end)
-  check("program output", output:find("2\n4\n6\n") and output:find("小明"), output)
-  check("run options when debugging", output:find("two words a = b on", 1, true), output)
+  check("program output", output():find("2\n4\n6\n") and output():find("小明"), output())
+  check("run options when debugging", output():find("two words a = b on", 1, true), output())
 
   local function panel()
     local filetypes = {}
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
-      if filetype:find("^dap") then
+      if filetype:find("^dap") or filetype == "javaide-output" then
         table.insert(filetypes, filetype)
       end
     end
     return table.concat(filetypes, " ")
   end
   wait_for("only the output is left when the program has ended", function()
-    return panel() == "dap-repl"
+    return panel() == "javaide-output"
   end)
   press(" du")
   check("the panel closes", panel() == "", panel())
   press(" du")
-  check("the panel opens", panel() == "dap-repl", panel())
+  check("the panel opens", panel() == "javaide-output", panel())
   vim.cmd.wincmd("j")
   press("q")
   check("q closes the panel", panel() == "", panel())
@@ -304,7 +308,7 @@ local function test()
   press("<F22>")
   local function terminal()
     for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.bo[b].buftype == "terminal" then
+      if vim.bo[b].buftype == "terminal" and vim.bo[b].filetype ~= "javaide-output" then
         return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\n")
       end
     end
@@ -323,8 +327,92 @@ local function test()
 
   local panels = vim.tbl_filter(function(win)
     return vim.bo[vim.api.nvim_win_get_buf(win)].filetype:find("^dap")
+      or vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "javaide-output"
   end, vim.api.nvim_list_wins())
   check("the run panel replaces the debug panel", #panels == 0, panels)
+
+  -- Typing into a program that is being debugged
+  local echo = vim.fs.dirname(main) .. "/Echo.java"
+  vim.fn.writefile({
+    "package demo;",
+    "",
+    "public class Echo {",
+    "  public static void main(String[] args) {",
+    "    String line = new java.util.Scanner(System.in).nextLine();",
+    '    System.out.println("got " + line);',
+    "  }",
+    "}",
+  }, echo)
+  vim.cmd.edit(echo)
+  buf = vim.api.nvim_get_current_buf()
+  wait_for("language server attached to Echo", function()
+    return vim.lsp.get_clients({ bufnr = 0, name = "jdtls" })[1]
+  end)
+  answer = "demo.Echo"
+  press(" rc")
+  wait_for("other main chosen", function()
+    return vim.fn.execute("messages"):find("Run configuration: demo.Echo", 1, true)
+  end)
+  break_at("got")
+  local count = #stops + 1
+  stale = nil
+  press("<F21>")
+  wait_for("program started", function()
+    return dap.session()
+      and vim.iter(vim.api.nvim_list_bufs()):any(function(b)
+        return vim.bo[b].filetype == "javaide-output" and vim.bo[b].buftype == "terminal"
+      end)
+  end)
+  press(" dk")
+  check("cursor is in the terminal", vim.bo.filetype == "javaide-output", vim.bo.filetype)
+  vim.api.nvim_chan_send(vim.bo.channel, "小明 hello\n")
+  wait_for("stops after the input", function()
+    return #stops == count and frame()
+  end)
+  check("the program got it", locals().line.value == '"小明 hello"', locals())
+  press("<F26>")
+  wait_for("Echo stopped", function()
+    return dap.session() == nil
+  end)
+
+  -- Attaching
+  local port = tostring(({ maven = 15005, gradle = 15006, ["gradle-kts"] = 15007 })[project])
+  vim.fn.writefile({
+    "package demo;",
+    "",
+    "public class Echo {",
+    "  public static void main(String[] args) throws Exception {",
+    "    for (int i = 0; i < 1000; i++) {",
+    "      Thread.sleep(20);",
+    "    }",
+    "  }",
+    "}",
+  }, echo)
+  vim.cmd("edit!")
+  local classes = vim.fn.tempname()
+  vim.fn.system({ "javac", "-g", "-d", classes, echo })
+  local agent = "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=" .. port
+  local other = vim.system({ "java", agent, "-cp", classes, "demo.Echo" })
+  vim.wait(1000)
+  vim.ui.input = function(_, done)
+    done(port)
+  end
+  dap.clear_breakpoints()
+  break_at("Thread.sleep")
+  count, stale = #stops + 1, nil
+  press(" da")
+  wait_for("attach: stopped", function()
+    return #stops == count and frame()
+  end)
+  check("attach: variables", tonumber(locals().i.value) > 0, locals())
+  press("<F26>")
+  wait_for("attach: left", function()
+    return dap.session() == nil and panel() == ""
+  end)
+  vim.wait(300)
+  check("the other program goes on", not other:is_closing())
+  other:kill(9)
+  vim.fn.delete(echo)
 
   -- Tests, through Maven or Gradle
   local gradle = project ~= "maven"
@@ -336,9 +424,8 @@ local function test()
     vim.api.nvim_win_set_cursor(0, { line_of(text), 4 })
   end
   break_at("assertEquals(3, sum)")
-  output = ""
   go(" dt")
-  local count = #stops + 1
+  count = #stops + 1
   wait_for("debug one test: stopped", function()
     return #stops == count and frame() and frame().line == line_of("assertEquals(3, sum)")
   end, 60000)
@@ -360,7 +447,7 @@ local function test()
         and vim.api.nvim_buf_get_lines(b, 0, -1, true)[1]:find("✔ AppTest.passes")
     end)
   end)
-  check("only that test ran", output:find("passes ran a = b") and not output:find("fails ran"), output)
+  check("only that test ran", output():find("passes ran a = b") and not output():find("fails ran"), output())
 
   at("fails ran")
   press(" rt")
@@ -410,6 +497,9 @@ local function test()
   press(" rm")
   shows("build task", gradle and " a = b null" or "BUILD SUCCESS", finished)
   if gradle then -- the selected configuration is now the task: debug it
+    vim.cmd.edit(main)
+    buf = vim.api.nvim_get_current_buf()
+    break_at("return message;")
     stale, count = nil, #stops + 1
     press("<F21>")
     wait_for("debug a build task", function()

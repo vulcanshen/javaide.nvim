@@ -26,6 +26,10 @@ public final class Main {
     InputStream in = new BufferedInputStream(System.in);
     for (String message = read(in); message != null; message = read(in)) {
       var request = asMap(Json.parse(message));
+      if ("response".equals(request.get("type"))) { // we only ever ask for a terminal
+        debugger.started(request);
+        continue;
+      }
       String command = (String) request.get("command");
       var response = new LinkedHashMap<String, Object>();
       response.put("type", "response");
@@ -55,6 +59,14 @@ public final class Main {
     event.put("event", name);
     event.put("body", body);
     send(event);
+  }
+
+  static void request(String command, Map<String, Object> arguments) {
+    var request = new LinkedHashMap<String, Object>();
+    request.put("type", "request");
+    request.put("command", command);
+    request.put("arguments", arguments);
+    send(request);
   }
 
   private static synchronized void send(Map<String, Object> message) {

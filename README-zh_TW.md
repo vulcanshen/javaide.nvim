@@ -55,6 +55,8 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |  | `<leader>dx` | 輸入一個運算式並計算 |
 |  | `<leader>dw` | 設定條件，符合時才停下 |
 |  | `<leader>dv` | 移到變數清單，再按一次回到程式碼 |
+| | `<leader>dk` | 移到程式的終端機，可以直接輸入，再按一次回到原處 |
+| | `<leader>da` | 連到執行中的 JVM |
 | `Alt+5` | `<leader>du` | 開關下方面板 |
 
 測試跑完後，輸出旁邊會列出結果，失敗的排在最前面。在清單裡按 `Enter`，會跳到失敗的那一行，或通過的那個測試。
@@ -84,6 +86,16 @@ SPRING_PROFILES_ACTIVE=dev
 
 環境變數會套用到所有執行的項目。JVM 參數和程式參數只用在 `main`，測試和 task 請在 Maven 或 Gradle 裡設定。這個檔案存在 Neovim 的資料夾，不在專案裡，所以不會被 commit；內容沒有加密。
 
+## 連到執行中的程式
+
+先用這個 JVM 參數啟動程式：
+
+```sh
+java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
+```
+
+再按 `<leader>da`，輸入位址。按「停止」只會中斷連線，程式會繼續執行。
+
 ## 支援的專案
 
 - Maven（`pom.xml`），包含多模組。
@@ -94,8 +106,6 @@ SPRING_PROFILES_ACTIVE=dev
 ## 目前的限制
 
 - 除錯時可以計算運算式、呼叫方法，但不能用 lambda，也不能修改變數。計算時只有目前的執行緒會跑，如果方法要等其他執行緒，就會卡住，這時按「停止」。
-- 不能連到執行中的程式。
-- 除錯中的程式讀不到鍵盤輸入，要輸入時請用「執行」。
 - 同一個專案不能同時在兩個 Neovim 裡開啟。
 - Gradle 專案會多出 `bin/` 資料夾，請加進 `.gitignore`。
 - 不支援 Windows。
