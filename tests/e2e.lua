@@ -413,6 +413,9 @@ local function test()
   end)
   check("attach: variables", tonumber(locals().i.value) > 0, locals())
   press(" df")
+  local right, bottom = vim.api.nvim_get_current_win(), vim.fn.win_findbuf(vim.fn.bufnr("DAP Scopes"))[1]
+  local below = vim.api.nvim_win_get_position(right)[1] + vim.api.nvim_win_get_height(right)
+  check("threads are above the bottom panels", below <= vim.api.nvim_win_get_position(bottom)[1], vim.fn.winlayout())
   check("go to the threads", vim.bo.filetype == "dapui_stacks", vim.bo.filetype)
   wait_for("threads are listed", function()
     return vim.api.nvim_buf_line_count(0) > 3

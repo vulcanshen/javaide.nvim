@@ -109,8 +109,9 @@ function M.setup()
     controls = { enabled = false }, -- buttons for the mouse
     element_mappings = { stacks = { open = { "<CR>", "o" }, expand = "<Nop>" } },
     layouts = {
-      { position = "right", size = 0.25, elements = { "stacks" } },
+      -- The first is the outermost: it has the full width
       { position = "bottom", size = 12, elements = { "scopes", "javaide_output" } },
+      { position = "right", size = 0.25, elements = { "stacks" } },
       { position = "bottom", size = 12, elements = { "javaide_output" } },
     },
   })
