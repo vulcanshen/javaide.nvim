@@ -72,6 +72,17 @@ All in normal mode.
 | | `<leader>sc` | Search for a class: those of the project first, then libraries and the JDK |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
 
+While the program is stopped in the debugger, a single key is enough in Java files:
+
+| Key | What it does |
+|---|---|
+| `n` | Next line (step over) |
+| `i` | Step into |
+| `o` | Step out |
+| `c` | Continue |
+
+They do what they usually do again as soon as the program runs or has ended. To edit while it is stopped, use `a`.
+
 When tests have run, their results are listed beside the output, failures first. `Enter` goes to the line that failed, or
 to the test if it passed.
 
@@ -153,6 +164,7 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 - `lua/javaide/options.lua` reads the run options.
 - `lua/javaide/results.lua` reads the test reports and lists the results.
 - `lua/javaide/panel.lua` is the panel at the bottom while debugging.
+- `lua/javaide/stepping.lua` has the single keys to step with.
 - `lua/javaide/build.lua` puts together the Maven and Gradle commands.
 - `gradle/javaide.init.gradle` is applied to the Gradle builds it starts. Your project is not changed.
 - `adapter/` is the debugger. It only uses JDI, which is part of the JDK, and is compiled on your machine on first use.

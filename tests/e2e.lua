@@ -166,6 +166,15 @@ local function test()
     return locals()
   end
 
+  local function own_key(key) -- what a key does in the code only
+    local mapping = vim.api.nvim_buf_call(buf, function()
+      return vim.fn.maparg(key, "n", false, true)
+    end)
+    return mapping.buffer == 1 and mapping.desc or nil
+  end
+  vim.keymap.set("n", "o", "o", { buffer = buf, desc = "mine" })
+  check("n is not for stepping yet", own_key("n") == nil, own_key("n"))
+
   begin = vim.uv.hrtime()
   go("<F21>")
   local vars = stopped_at("return message;", 1)
@@ -300,10 +309,28 @@ local function test()
     ("     %.1fs from the key press to the breakpoint, after a change\n"):format((vim.uv.hrtime() - begin) / 1e9)
   )
   check("debugs the changed code", vars.message.value == '"v2 小明"', vars)
-  press("<F26>")
-  wait_for("stop", function()
-    return dap.session() == nil
+
+  -- Single keys while it is stopped
+  local text = vim.api.nvim_buf_get_lines(buf, 0, -1, true)
+  go("o")
+  wait_for("o steps out", function()
+    return #stops == 6 and frame() and frame().name == "App.main"
   end)
+  go("n")
+  stopped_at("numbers.forEach", 7)
+  go("i")
+  stopped_at("int twice", 8)
+  press("nioc") -- faster than the steps
+  wait_for("keys pressed too early are ignored", function()
+    return #stops == 9 and frame()
+  end)
+  check("and do not change the code", vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, true), text))
+  press("c")
+  wait_for("c continues to the end", function()
+    return ended == 2 and dap.session() == nil
+  end)
+  check("n is as before", own_key("n") == nil, own_key("n"))
+  check("o is the user's again", own_key("o") == "mine", own_key("o"))
 
   -- Running
   press("<F22>")
@@ -441,6 +468,7 @@ local function test()
   vim.fn.search("Echo")
   press("<CR>")
   check("Enter goes to the code of a frame", vim.api.nvim_buf_get_name(0):find("Echo.java", 1, true))
+  check("n steps", own_key("n") ~= nil)
   dap.clear_breakpoints()
   press(" dc")
   wait_for("variables are cleared when the program goes on", function()
@@ -449,6 +477,7 @@ local function test()
   wait_for("attach: no panels while running", function()
     return panel() == ""
   end)
+  check("n does not step while running", own_key("n") == nil, own_key("n"))
   press("<F26>")
   wait_for("attach: left", function()
     return dap.session() == nil and panel() == ""

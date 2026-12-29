@@ -1,5 +1,7 @@
 -- The panels: only the terminal of the program while it runs and afterwards. When it is stopped in the
 -- debugger, also the variables next to it and the threads on the right.
+local stepping = require("javaide.stepping")
+
 local M = {}
 
 local STOPPED, OUTPUT = { 1, 2 }, { 3 } -- numbers of layouts, see setup()
@@ -123,6 +125,7 @@ local function when_running()
   vim.defer_fn(function()
     local session = require("dap").session()
     if session and not session.stopped_thread_id then
+      stepping.off()
       for _, filetype in ipairs({ "dapui_scopes", "dapui_stacks" }) do
         local win = window(filetype)
         if win then
@@ -160,11 +163,15 @@ function M.setup()
   })
   local listeners = require("dap").listeners
   listeners.after.event_stopped.javaide = function()
+    stepping.on()
     if wanted and not window("dapui_scopes") then
       open(STOPPED)
     end
   end
   listeners.on_session.javaide = function(old, session)
+    if not session then
+      stepping.off()
+    end
     if not session and old.config.request == "attach" then
       M.close()
     elseif not session and window("dapui_scopes") then

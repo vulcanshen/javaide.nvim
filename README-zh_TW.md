@@ -71,6 +71,17 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 | | `<leader>sc` | 搜尋類別，專案自己的排在前面，接著是套件和 JDK 的 |
 | `Alt+5` | `<leader>du` | 開關下方面板 |
 
+程式停在中斷點時，在 Java 檔裡按一個鍵就能走下一步：
+
+| 按鍵 | 作用 |
+|---|---|
+| `n` | 執行到下一行 |
+| `i` | 進入方法 |
+| `o` | 跳出方法 |
+| `c` | 繼續執行 |
+
+程式繼續跑或結束後，這四個鍵就恢復原本的作用。停住時想修改程式碼，可以按 `a` 進入插入模式。
+
 測試跑完後，輸出旁邊會列出結果，失敗的排在最前面。在清單裡按 `Enter`，會跳到失敗的那一行，或通過的那個測試。
 
 `<leader>sc` 只在 Java 檔裡是搜尋類別。LazyVim 原本放在這裡的指令歷史，用 `<leader>:` 也能開。
@@ -140,6 +151,7 @@ SPRING_PROFILES_ACTIVE=dev
 - `lua/javaide/options.lua`：讀取執行設定。
 - `lua/javaide/results.lua`：讀取測試報告並列出結果。
 - `lua/javaide/panel.lua`：下方的除錯面板。
+- `lua/javaide/stepping.lua`：停在中斷點時的單鍵操作。
 - `lua/javaide/build.lua`：組出 Maven 和 Gradle 的指令。
 - `gradle/javaide.init.gradle`：執行 Gradle 時才套用的設定，不會改到專案。
 - `adapter/`：除錯器，只用 JDK 內建的 JDI，沒有外部套件。第一次使用時在本機編譯。
