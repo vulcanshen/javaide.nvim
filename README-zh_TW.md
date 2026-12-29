@@ -8,6 +8,8 @@
 
 > 還在早期開發階段，目前在 macOS（Apple Silicon）、Ubuntu 24.04（ARM）和 Neovim 0.13 上測試過。
 
+![javaide.nvim：建立 Spring Boot 專案、用補全寫 controller、用 curl 呼叫後停在中斷點、看變數、計算運算式、繼續執行並收到回應](docs/demo.gif)
+
 ## 特色
 
 - **裝一個就好**：語言伺服器、除錯器和需要的外掛都會自動裝好，不必自己設定。
