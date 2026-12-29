@@ -4,36 +4,43 @@
 
 **Language**: English · [繁體中文](README-zh_TW.md)
 
-**Java in LazyVim the way an IDE does it: completion, navigation, refactoring, running and debugging, from one plugin.**
+**Java in LazyVim the way an IDE does it: completion, navigation, refactoring, running and debugging. One line installs it all.**
 
 > Early days: tested so far on macOS (Apple Silicon) and Ubuntu 24.04 (ARM), with Neovim 0.13.
 
 ![javaide.nvim: a new Spring Boot project, a controller written with completion, a breakpoint that a curl request stops at, its variables, an evaluated expression and the response](docs/demo.gif)
 
-## Features
+## Install with one line
 
-- **One plugin to install**: the language server, the debugger and the plugins it needs are set up for you.
-- **Run and debug a `main`, a test or a build task**: down to a single test method, and `bootRun` or `spring-boot:run`.
-- **Your build stays in charge**: tests and tasks run through the project's own Maven or Gradle.
-- **Remote debugging**: attach to a program that is already running, in another terminal, a container or on another machine.
-- **Variables you can read**: a List or a Map shows what is in it, not its internal fields.
-- **IntelliJ IDEA's function keys**, with `<leader>r` keys beside them.
-
-## Install
-
-You need [LazyVim](https://www.lazyvim.org), `curl`, `tar`, `rg`, and:
-
-- **JDK 25 or newer**, to run the language server.
-- **The JDK your project uses**. It can be an older one, and is found in SDKMAN, Homebrew and the usual system locations.
-
-Create `~/.config/nvim/lua/plugins/javaide.lua`:
+Create `~/.config/nvim/lua/plugins/javaide.lua` with this line, restart Neovim and open a Java file:
 
 ```lua
 return { "vulcanshen/javaide.nvim", opts = {} }
 ```
 
-The first time you open a Java file, the language server is downloaded from eclipse.org and its checksum verified. If
-something does not work, start with `:checkhealth javaide`.
+That is all. There are no other plugins to find, install and wire together. You get, already set up:
+
+- **The language server**: Eclipse JDT Language Server, downloaded from eclipse.org the first time you open a Java file,
+  its checksum verified.
+- **Lombok support**.
+- **The debugger**, which is part of this plugin.
+- **The plugins it builds on**: nvim-jdtls, nvim-dap, nvim-dap-ui and the Java parser for nvim-treesitter.
+- **The keys**, and the JDKs on your computer: those from SDKMAN, Homebrew and the usual system locations are found.
+
+What you need to have:
+
+- [LazyVim](https://www.lazyvim.org), `curl`, `tar` and `rg`.
+- **JDK 25 or newer**, to run the language server. Your project can use an older one.
+
+If something does not work, start with `:checkhealth javaide`.
+
+## Features
+
+- **Run and debug a `main`, a test or a build task**: down to a single test method, and `bootRun` or `spring-boot:run`.
+- **Your build stays in charge**: tests and tasks run through the project's own Maven or Gradle.
+- **Remote debugging**: attach to a program that is already running, in another terminal, a container or on another machine.
+- **Variables you can read**: a List or a Map shows what is in it, not its internal fields.
+- **IntelliJ IDEA's function keys**, with `<leader>r` keys beside them.
 
 ## Keys
 

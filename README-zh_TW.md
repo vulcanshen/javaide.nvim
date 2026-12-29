@@ -4,35 +4,42 @@
 
 **語言**：[English](README.md) · 繁體中文
 
-**在 LazyVim 裡用 IDE 的方式寫 Java：補全、跳轉、重構、執行、除錯，裝一個 plugin 就好。**
+**在 LazyVim 裡用 IDE 的方式寫 Java：補全、跳轉、重構、執行、除錯，加一行設定就全部裝好。**
 
 > 還在早期開發階段，目前在 macOS（Apple Silicon）、Ubuntu 24.04（ARM）和 Neovim 0.13 上測試過。
 
 ![javaide.nvim：建立 Spring Boot 專案、用補全寫 controller、用 curl 呼叫後停在中斷點、看變數、計算運算式、繼續執行並收到回應](docs/demo.gif)
 
-## 特色
+## 一行設定，全部裝好
 
-- **裝一個就好**：語言伺服器、除錯器和需要的外掛都會自動裝好，不必自己設定。
-- **執行與除錯 `main`、測試和建置 task**：包括單一測試方法、`bootRun` 和 `spring-boot:run`。
-- **沿用專案的建置方式**：測試和 task 由專案自己的 Maven 或 Gradle 執行。
-- **遠端除錯**：程式已經在另一個終端機、容器或別台機器上執行，也能連上去除錯。
-- **看得懂的變數**：List 和 Map 直接顯示內容，不是一堆內部欄位。
-- **IntelliJ IDEA 的功能鍵**：另外也有 `<leader>r` 開頭的按鍵。
-
-## 安裝
-
-需要 [LazyVim](https://www.lazyvim.org)、`curl`、`tar`、`rg`，以及：
-
-- **JDK 25 以上**：執行語言伺服器用。
-- **專案自己要用的 JDK**：可以是較舊的版本，會自動從 SDKMAN、Homebrew 和系統的常見位置找到。
-
-新增 `~/.config/nvim/lua/plugins/javaide.lua`：
+新增 `~/.config/nvim/lua/plugins/javaide.lua`，貼上這一行，重開 Neovim，再打開 Java 檔：
 
 ```lua
 return { "vulcanshen/javaide.nvim", opts = {} }
 ```
 
-第一次打開 Java 檔時，會從 Eclipse 官網下載語言伺服器，並核對 checksum。有問題就執行 `:checkhealth javaide`。
+這樣就好了，不必到處找外掛一個一個裝，也不必自己把它們串起來。下面這些都會幫你裝好、設定好：
+
+- **語言伺服器**：Eclipse JDT Language Server，第一次打開 Java 檔時從 Eclipse 官網下載，並核對 checksum。
+- **Lombok 支援**。
+- **除錯器**：這個 plugin 自帶。
+- **需要的外掛**：nvim-jdtls、nvim-dap、nvim-dap-ui，以及 nvim-treesitter 的 Java parser。
+- **按鍵和 JDK**：按鍵都設定好了，電腦上的 JDK 也會自動從 SDKMAN、Homebrew 和系統的常見位置找到。
+
+要先準備的只有：
+
+- [LazyVim](https://www.lazyvim.org)、`curl`、`tar`、`rg`。
+- **JDK 25 以上**：執行語言伺服器用，專案本身可以用較舊的版本。
+
+有問題就執行 `:checkhealth javaide`。
+
+## 特色
+
+- **執行與除錯 `main`、測試和建置 task**：包括單一測試方法、`bootRun` 和 `spring-boot:run`。
+- **沿用專案的建置方式**：測試和 task 由專案自己的 Maven 或 Gradle 執行。
+- **遠端除錯**：程式已經在另一個終端機、容器或別台機器上執行，也能連上去除錯。
+- **看得懂的變數**：List 和 Map 直接顯示內容，不是一堆內部欄位。
+- **IntelliJ IDEA 的功能鍵**：另外也有 `<leader>r` 開頭的按鍵。
 
 ## 按鍵
 
