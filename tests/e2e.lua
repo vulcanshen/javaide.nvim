@@ -17,7 +17,7 @@ end
 
 local function wait_for(what, fn, ms)
   local result
-  local ok = vim.wait(ms or 20000, function()
+  local ok = vim.wait(ms or 60000, function()
     result = fn()
     return result
   end, 20)

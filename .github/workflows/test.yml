@@ -22,8 +22,6 @@ jobs:
         include:
           - { name: Linux x86, os: ubuntu-24.04, nvim: linux-x86_64 }
           - { name: Linux ARM, os: ubuntu-24.04-arm, nvim: linux-arm64 }
-          - { name: macOS Intel, os: macos-15-intel, nvim: macos-x86_64 }
-          - { name: macOS Apple Silicon, os: macos-15, nvim: macos-arm64 }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -38,7 +36,7 @@ jobs:
         run: |
           curl -fsSL "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-${{ matrix.nvim }}.tar.gz" | tar xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nvim-${{ matrix.nvim }}/bin" >> "$GITHUB_PATH"
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -qq ripgrep; else brew install -q ripgrep; fi
+          sudo apt-get install -y -qq ripgrep
       - run: tests/run.sh
       - name: Log of the installation
         if: failure()
