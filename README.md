@@ -42,6 +42,7 @@ All in normal mode.
 |  | `<leader>rt` | Run the test under the cursor, or the whole class when the cursor is not in a test method |
 |  | `<leader>rm` | Pick a Maven or Gradle task and run it |
 |  | `<leader>rc` | Choose which `main` to run |
+|  | `<leader>ro` | Set environment variables, JVM options and program arguments |
 | `Ctrl+F2` | `<leader>rs`, `<leader>ds` | Stop |
 | `Shift+F9` |  | Debug |
 | `F9` | `<leader>dc` | Continue, or start debugging |
@@ -65,6 +66,25 @@ Completion, navigation, renaming and so on keep LazyVim's own keys (`gd`, `gr`, 
 The first run asks which `main` to start. After that, Run and Debug repeat whatever you ran last, be it a `main`, a test
 or a task, until you pick something else or restart Neovim.
 
+## Run options
+
+`<leader>ro` opens the options of the project, one per line, no quotes needed:
+
+```ini
+[env]
+SPRING_PROFILES_ACTIVE=dev
+
+[vm]
+-Xmx2g
+
+[args]
+--server.port=9090
+```
+
+Environment variables are used for everything you run. JVM options and program arguments are only used for a `main`;
+for tests and tasks, set them in Maven or Gradle. The file is kept in Neovim's data folder and not in the project, so it
+cannot be committed by accident. It is not encrypted.
+
 ## Supported projects
 
 - Maven (`pom.xml`), including multi-module projects.
@@ -77,7 +97,6 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 ## Limitations
 
 - Test results are plain text, there is no test tree.
-- Program arguments, JVM options and environment variables cannot be set yet.
 - While debugging you can look at variables and fields (`a.b.c`), but not evaluate `a + b` or call methods.
 - No conditional breakpoints, and no attaching to a program that is already running.
 - A program being debugged cannot read from the keyboard. Use Run for that.
@@ -91,6 +110,7 @@ Tests and tasks use the project's wrapper if it has one, and its own settings. W
 - `lua/javaide/server.lua` installs and starts the Eclipse JDT Language Server. It also compiles the code and provides the
   classpath, so debugging a `main` does not wait for Maven or Gradle.
 - `lua/javaide/run.lua` picks what to run, and runs or debugs it.
+- `lua/javaide/options.lua` reads the run options.
 - `lua/javaide/panel.lua` is the panel at the bottom while debugging.
 - `lua/javaide/build.lua` puts together the Maven and Gradle commands.
 - `gradle/javaide.init.gradle` is applied to the Gradle builds it starts. Your project is not changed.

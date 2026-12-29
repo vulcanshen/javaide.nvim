@@ -58,6 +58,7 @@ function M.setup()
     { { "<leader>rt" }, run.run_test, "Run Test at Cursor" },
     { { "<leader>rm" }, run.run_task, "Run Maven / Gradle Task" },
     { { "<leader>rc" }, run.choose, "Choose Run Configuration" },
+    { { "<leader>ro" }, run.edit_options, "Run Options (Arguments, Environment)" },
     { { "<C-F2>", "<F26>", "<leader>rs", "<leader>ds" }, run.stop, "Stop" },
 
     { { "<S-F9>", "<F21>" }, debug, "Debug" },

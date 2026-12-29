@@ -22,5 +22,6 @@ public class App {
       System.out.println(twice);
     });
     System.out.println(text + ages);
+    System.out.println(String.join("|", args) + " " + System.getenv("DEMO") + " " + System.getProperty("demo"));
   }
 }

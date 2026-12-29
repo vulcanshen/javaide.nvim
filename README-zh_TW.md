@@ -41,6 +41,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |  | `<leader>rt` | 執行游標所在的測試，游標不在測試方法裡就跑整個類別 |
 |  | `<leader>rm` | 選擇並執行 Maven 或 Gradle 的 task |
 |  | `<leader>rc` | 選擇要執行哪個 `main` |
+|  | `<leader>ro` | 設定環境變數、JVM 參數和程式參數 |
 | `Ctrl+F2` | `<leader>rs`、`<leader>ds` | 停止 |
 | `Shift+F9` |  | 除錯 |
 | `F9` | `<leader>dc` | 繼續，沒有在除錯時則開始除錯 |
@@ -61,6 +62,23 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 
 第一次執行時會問要跑哪個 `main`。之後「執行」和「除錯」都會重跑上一次的 `main`、測試或 task，直到換成別的或重開 Neovim。
 
+## 執行設定
+
+`<leader>ro` 會打開這個專案的設定，一行一項，不必加引號：
+
+```ini
+[env]
+SPRING_PROFILES_ACTIVE=dev
+
+[vm]
+-Xmx2g
+
+[args]
+--server.port=9090
+```
+
+環境變數會套用到所有執行的項目。JVM 參數和程式參數只用在 `main`，測試和 task 請在 Maven 或 Gradle 裡設定。這個檔案存在 Neovim 的資料夾，不在專案裡，所以不會被 commit；內容沒有加密。
+
 ## 支援的專案
 
 - Maven（`pom.xml`），包含多模組。
@@ -71,7 +89,6 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 ## 目前的限制
 
 - 測試結果只有文字輸出，沒有樹狀清單。
-- 還不能設定程式參數、JVM 參數和環境變數。
 - 除錯時只能查看變數和欄位（`a.b.c`），不能計算 `a + b` 或呼叫方法。
 - 沒有條件中斷點，也不能連到執行中的程式。
 - 除錯中的程式讀不到鍵盤輸入，要輸入時請用「執行」。
@@ -84,6 +101,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 - `lazy.lua`：宣告需要的外掛，由 lazy.nvim 自動安裝。
 - `lua/javaide/server.lua`：安裝並啟動 Eclipse JDT Language Server。編譯和 classpath 都由它提供，所以除錯前不必再跑 Maven 或 Gradle。
 - `lua/javaide/run.lua`：選擇要跑什麼、執行、除錯。
+- `lua/javaide/options.lua`：讀取執行設定。
 - `lua/javaide/panel.lua`：下方的除錯面板。
 - `lua/javaide/build.lua`：組出 Maven 和 Gradle 的指令。
 - `gradle/javaide.init.gradle`：執行 Gradle 時才套用的設定，不會改到專案。

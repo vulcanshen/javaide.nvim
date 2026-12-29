@@ -143,7 +143,12 @@ final class Debugger {
     String address = "127.0.0.1:" + listening.substring(listening.lastIndexOf(':') + 1);
 
     var command = strings(args, "command").stream().map(part -> part.replace("@ADDRESS@", address)).toList();
-    process = new ProcessBuilder(command).directory(new File(args.get("cwd").toString())).start();
+    var builder = new ProcessBuilder(command).directory(new File(args.get("cwd").toString()));
+    // An empty Lua table arrives as a list
+    if (args.get("environment") instanceof Map<?, ?> environment) {
+      environment.forEach((name, value) -> builder.environment().put(name.toString(), value.toString()));
+    }
+    process = builder.start();
     process.getOutputStream().close();
     var pumps = List.of(pump(process.getInputStream(), "stdout"), pump(process.getErrorStream(), "stderr"));
     process.onExit().thenRun(() -> stopListening(connector, options)); // ends a pending accept()

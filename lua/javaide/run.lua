@@ -1,6 +1,7 @@
 -- Run configurations: a main class, a test or a build task, started with or without the debugger.
 local build = require("javaide.build")
 local jdk = require("javaide.jdk")
+local options = require("javaide.options")
 local server = require("javaide.server")
 local util = require("javaide.util")
 
@@ -134,7 +135,7 @@ end
 
 --- Inside async: the command that starts a target.
 ---@return string[]?
-local function command(client, target, debug)
+local function command(client, target, debug, opts)
   if target.kind == "test" then
     return build.test(client.root_dir, target, debug)
   elseif target.kind == "task" then
@@ -151,18 +152,20 @@ local function command(client, target, debug)
   if debug then
     table.insert(cmd, build.JDWP)
   end
+  vim.list_extend(cmd, opts.vm)
   local classpath = table.concat(vim.list_extend(paths.classpaths, paths.modulepaths), ":")
-  return vim.list_extend(cmd, { "-cp", classpath, target.class })
+  vim.list_extend(cmd, { "-cp", classpath, target.class })
+  return vim.list_extend(cmd, opts.args)
 end
 
-local function open_terminal(name, cmd, cwd)
+local function open_terminal(name, cmd, cwd, env)
   require("javaide.panel").close() -- one panel at the bottom at a time
   local buf = vim.api.nvim_create_buf(false, true)
   -- Not Snacks.terminal: with the cursor in it, the first :qa only closes the terminal
   local win = vim.api.nvim_open_win(buf, false, { split = "below", win = -1, height = 12, style = "minimal" })
   vim.wo[win][0].winbar = " Run: " .. name:gsub("%%", "%%%%")
   local job = vim.api.nvim_buf_call(buf, function()
-    return vim.fn.jobstart(cmd, { cwd = cwd, term = true })
+    return vim.fn.jobstart(cmd, { cwd = cwd, env = next(env) and env, term = true })
   end)
   vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 }) -- follow the output
   running = { buf = buf, job = job }
@@ -181,7 +184,8 @@ local function start(choose, debug)
     end
     selected[client.root_dir] = target
     vim.cmd("silent wall")
-    local cmd = command(client, target, debug)
+    local opts = options.read(client.root_dir)
+    local cmd = command(client, target, debug, opts)
     if not cmd then
       return
     end
@@ -193,10 +197,11 @@ local function start(choose, debug)
         name = target.name,
         command = cmd,
         cwd = client.root_dir,
+        environment = opts.env,
         sourcePaths = source_paths(client),
       })
     else
-      open_terminal(target.name, cmd, client.root_dir)
+      open_terminal(target.name, cmd, client.root_dir, opts.env)
     end
   end)
 end
@@ -223,6 +228,12 @@ end
 
 function M.run_task()
   start(choose_task, false)
+end
+
+function M.edit_options()
+  util.async(function()
+    options.edit(server.client().root_dir)
+  end)
 end
 
 function M.choose()

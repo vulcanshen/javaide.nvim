@@ -92,6 +92,15 @@ local function test()
   )
   check("completion", items and items.result and #(items.result.items or items.result) > 0, items)
 
+  press(" ro")
+  wait_for("run options open", function()
+    return vim.api.nvim_buf_get_name(0):find("%.ini$")
+  end)
+  for section, line in pairs({ env = "DEMO=a = b", vm = "-Ddemo=on", args = "two words" }) do
+    vim.fn.append(line_of("[" .. section .. "]"), line)
+  end
+  vim.cmd.close() -- not saved: running does that
+
   -- Debugging
   local stops, output, ended = {}, "", 0
   local function break_at(text)
@@ -206,6 +215,7 @@ local function test()
     return ended == 1
   end)
   check("program output", output:find("2\n4\n6\n") and output:find("小明"), output)
+  check("run options when debugging", output:find("two words a = b on", 1, true), output)
 
   local function panel()
     local filetypes = {}
@@ -264,6 +274,7 @@ local function test()
     end, 60000)
   end
   shows("run shows the output", "v2 小明")
+  shows("run options when running", "two words a = b on")
 
   local panels = vim.tbl_filter(function(win)
     return vim.bo[vim.api.nvim_win_get_buf(win)].filetype:find("^dap")
@@ -292,7 +303,7 @@ local function test()
   wait_for("debug one test: ended", function()
     return ended == closed and dap.session() == nil
   end, 60000)
-  check("only that test ran", output:find("passes ran") and not output:find("fails ran"), output)
+  check("only that test ran", output:find("passes ran a = b") and not output:find("fails ran"), output)
 
   at("fails ran")
   press(" rt")
@@ -311,7 +322,7 @@ local function test()
   -- Build tasks
   answer = gradle and "run" or "compile"
   press(" rm")
-  shows("build task", gradle and "v2 小明" or "BUILD SUCCESS", finished)
+  shows("build task", gradle and " a = b null" or "BUILD SUCCESS", finished)
   if gradle then -- the selected configuration is now the task: debug it
     stale, count = nil, #stops + 1
     press("<F21>")

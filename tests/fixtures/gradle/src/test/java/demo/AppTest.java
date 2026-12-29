@@ -12,7 +12,7 @@ class AppTest {
   void passes() {
     int sum = 1 + 2;
     assertEquals(3, sum);
-    System.out.println("passes ran");
+    System.out.println("passes ran " + System.getenv("DEMO"));
   }
 
   @Test
