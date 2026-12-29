@@ -15,6 +15,7 @@
 - **One plugin to install**: the language server, the debugger and the plugins it needs are set up for you.
 - **Run and debug a `main`, a test or a build task**: down to a single test method, and `bootRun` or `spring-boot:run`.
 - **Your build stays in charge**: tests and tasks run through the project's own Maven or Gradle.
+- **Remote debugging**: attach to a program that is already running, in another terminal, a container or on another machine.
 - **Variables you can read**: a List or a Map shows what is in it, not its internal fields.
 - **IntelliJ IDEA's function keys**, with `<leader>r` keys beside them.
 
@@ -60,7 +61,7 @@ All in normal mode.
 |  | `<leader>dv` | Go to the list of variables, and back |
 | | `<leader>df` | Go to the threads and frames, and back. `Enter` goes to the code of a frame |
 | | `<leader>dk` | Go to the terminal of the program, ready to type, and back |
-| | `<leader>da` | Attach to a running JVM |
+| | `<leader>da` | Remote debugging: attach to a running JVM |
 | | `<leader>sc` | Search for a class: those of the project first, then libraries and the JDK |
 | `Alt+5` | `<leader>du` | Show or hide the panel |
 
@@ -101,15 +102,23 @@ Environment variables are used for everything you run. JVM options and program a
 for tests and tasks, set them in Maven or Gradle. The file is kept in Neovim's data folder and not in the project, so it
 cannot be committed by accident. It is not encrypted.
 
-## Attach to a running program
+## Remote debugging
 
-Start the program with this JVM option:
+Debug a program that was not started from Neovim, for example one in another terminal, in a container or on a test
+machine. IntelliJ IDEA calls this Remote JVM Debug.
 
-```sh
-java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
-```
+1. Start the program with this JVM option, which makes it listen for a debugger on port 5005:
 
-Then press `<leader>da` and enter its address. Stop only disconnects, the program goes on.
+   ```sh
+   java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
+   ```
+
+2. Open a Java file of the same project in Neovim, press `<leader>da` and enter the address, such as `localhost:5005`.
+3. Set breakpoints and debug as usual. Stop only disconnects, the program goes on.
+
+- To debug what happens during startup, use `suspend=y`: the program then waits for you to attach.
+- With `address=5005`, only the same machine can connect. For a container or another machine, use `address=*:5005`.
+  Anyone who can reach this port can run code in the program, so never open it to a network you do not trust.
 
 ## Supported projects
 

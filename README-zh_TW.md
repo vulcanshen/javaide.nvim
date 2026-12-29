@@ -15,6 +15,7 @@
 - **裝一個就好**：語言伺服器、除錯器和需要的外掛都會自動裝好，不必自己設定。
 - **執行與除錯 `main`、測試和建置 task**：包括單一測試方法、`bootRun` 和 `spring-boot:run`。
 - **沿用專案的建置方式**：測試和 task 由專案自己的 Maven 或 Gradle 執行。
+- **遠端除錯**：程式已經在另一個終端機、容器或別台機器上執行，也能連上去除錯。
 - **看得懂的變數**：List 和 Map 直接顯示內容，不是一堆內部欄位。
 - **IntelliJ IDEA 的功能鍵**：另外也有 `<leader>r` 開頭的按鍵。
 
@@ -59,7 +60,7 @@ return { "vulcanshen/javaide.nvim", opts = {} }
 |  | `<leader>dv` | 移到變數清單，再按一次回到程式碼 |
 | | `<leader>df` | 移到執行緒和呼叫堆疊，再按一次回到原處。按 `Enter` 跳到那一層的程式碼 |
 | | `<leader>dk` | 移到程式的終端機，可以直接輸入，再按一次回到原處 |
-| | `<leader>da` | 連到執行中的 JVM |
+| | `<leader>da` | 遠端除錯：連到執行中的 JVM |
 | | `<leader>sc` | 搜尋類別，專案自己的排在前面，接著是套件和 JDK 的 |
 | `Alt+5` | `<leader>du` | 開關下方面板 |
 
@@ -94,15 +95,21 @@ SPRING_PROFILES_ACTIVE=dev
 
 環境變數會套用到所有執行的項目。JVM 參數和程式參數只用在 `main`，測試和 task 請在 Maven 或 Gradle 裡設定。這個檔案存在 Neovim 的資料夾，不在專案裡，所以不會被 commit；內容沒有加密。
 
-## 連到執行中的程式
+## 遠端除錯
 
-先用這個 JVM 參數啟動程式：
+程式不是從 Neovim 啟動的也能除錯，例如在另一個終端機、容器或測試機上執行的程式。IntelliJ IDEA 裡叫做 Remote JVM Debug。
 
-```sh
-java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
-```
+1. 啟動程式時加上這個 JVM 參數，讓它在 5005 port 等除錯器連進來：
 
-再按 `<leader>da`，輸入位址。按「停止」只會中斷連線，程式會繼續執行。
+   ```sh
+   java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 -jar app.jar
+   ```
+
+2. 在 Neovim 打開同一個專案的 Java 檔，按 `<leader>da`，輸入位址，例如 `localhost:5005`。
+3. 照平常的方式下中斷點、除錯。按「停止」只會中斷連線，程式會繼續執行。
+
+- 想查啟動階段的問題，就改用 `suspend=y`，程式會等你連上才開始跑。
+- `address=5005` 只有同一台機器連得到。要連容器或別台機器裡的程式，改用 `address=*:5005`。連得到這個 port 的人都能在程式裡執行任意程式碼，所以不要開放給不信任的網路。
 
 ## 支援的專案
 
