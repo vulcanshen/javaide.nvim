@@ -6,7 +6,7 @@
 
 **Java in LazyVim the way an IDE does it: completion, navigation, refactoring, running and debugging. One line installs it all.**
 
-> Early days: tested so far on macOS (Apple Silicon) and Ubuntu 24.04 (ARM), with Neovim 0.13.
+> Early days: tested so far on macOS (Apple Silicon) and Ubuntu 24.04 (x86 and ARM), with Neovim 0.13.
 
 ![javaide.nvim: a new Spring Boot project, a controller written with completion, a breakpoint that a curl request stops at, its variables, an evaluated expression and the response](docs/demo.gif)
 

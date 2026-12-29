@@ -5,6 +5,7 @@ local PLACES = {
   "~/Library/Java/JavaVirtualMachines/*/Contents/Home",
   "/Library/Java/JavaVirtualMachines/*/Contents/Home",
   "/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+  "/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home", -- Homebrew on Intel
   "/usr/lib/jvm/*",
 }
 
