@@ -59,7 +59,7 @@ local function test()
   end)
   wait_for("project loaded", function()
     return loaded
-  end, 60000)
+  end, 180000) -- the first time, Gradle is downloaded
   vim.wait(1500)
   local errors = vim.diagnostic.get(nil, { severity = vim.diagnostic.severity.ERROR })
   check("no false errors", #errors == 0, errors)
