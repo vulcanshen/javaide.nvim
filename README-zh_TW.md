@@ -6,7 +6,7 @@
 
 **在 LazyVim 裡用 IDE 的方式寫 Java：補全、跳轉、重構、執行、除錯，裝一個 plugin 就好。**
 
-> 還在早期開發階段，目前只在 macOS（Apple Silicon）和 Neovim 0.13 上測試過。
+> 還在早期開發階段，目前在 macOS（Apple Silicon）、Ubuntu 24.04（ARM）和 Neovim 0.13 上測試過。
 
 ## 特色
 

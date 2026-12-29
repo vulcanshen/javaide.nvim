@@ -19,8 +19,11 @@ cp -R tests/fixtures/maven tests/fixtures/gradle tests/fixtures/gradle-kts "$cop
 cp -R tests/fixtures/gradle/src "$copies/gradle-kts" # the same project with Kotlin build scripts
 echo "Projects and logs: $copies"
 
+# Each has its own cache: Neovim's cache of compiled Lua is not made for several first starts at once
 run() {
-  cd "$copies/$1" && PROJECT=$1 nvim --headless -c "luafile $plugin/tests/e2e.lua" > "$copies/$1.log" 2>&1
+  cd "$copies/$1" && PROJECT=$1 XDG_CACHE_HOME="$work/cache-$1" nvim --headless \
+    -c "lua local ok, err = pcall(dofile, '$plugin/tests/e2e.lua') if not ok then io.write(err) vim.cmd('cq') end" \
+    > "$copies/$1.log" 2>&1
 }
 run maven & maven=$!
 run gradle & gradle=$!

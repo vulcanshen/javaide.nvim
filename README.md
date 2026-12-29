@@ -6,7 +6,7 @@
 
 **Java in LazyVim the way an IDE does it: completion, navigation, refactoring, running and debugging, from one plugin.**
 
-> Early days: so far only tested on macOS (Apple Silicon) with Neovim 0.13.
+> Early days: tested so far on macOS (Apple Silicon) and Ubuntu 24.04 (ARM), with Neovim 0.13.
 
 ## Features
 
