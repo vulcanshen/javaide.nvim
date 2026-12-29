@@ -1,14 +1,16 @@
--- The panels: variables and the terminal of the program at the bottom and threads on the right while
--- debugging, only the terminal afterwards.
+-- The panels: only the terminal of the program while it runs and afterwards. When it is stopped in the
+-- debugger, also the variables next to it and the threads on the right.
 local M = {}
 
-local DEBUGGING, OUTPUT = { 1, 2 }, { 3 } -- numbers of layouts, see setup()
+local STOPPED, OUTPUT = { 1, 2 }, { 3 } -- numbers of layouts, see setup()
 local PANELS = { "dapui_stacks", "dapui_scopes", "javaide-output" } -- filetypes
 local terminal ---@type integer? buffer
+local keeper ---@type integer? window, see new_terminal()
+local wanted = false -- whether to show the panels when the program stops: not after closing them
 
 local function window(filetype)
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == filetype then
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == filetype and not vim.api.nvim_win_get_config(win).hide then
       return win
     end
   end
@@ -21,6 +23,19 @@ local function new_terminal()
   end
   terminal = vim.api.nvim_create_buf(false, true)
   vim.bo[terminal].filetype = "javaide-output"
+  -- A terminal is as wide as its widest window, and cuts off its lines for good when that gets narrower.
+  -- This one is never seen and keeps the size, see keep_size().
+  keeper = vim.api.nvim_open_win(terminal, false, {
+    relative = "editor",
+    row = 0,
+    col = 0,
+    width = vim.o.columns,
+    height = 1,
+    hide = true,
+    style = "minimal", -- no columns on the left, they would count
+    focusable = false,
+    noautocmd = true,
+  })
   vim.api.nvim_create_autocmd("TermOpen", {
     buffer = terminal,
     callback = vim.schedule_wrap(function(event)
@@ -31,12 +46,21 @@ local function new_terminal()
   })
 end
 
+--- Before the window of the terminal is closed and after it is opened, so that it does not shrink in between.
+local function keep_size()
+  local output = window("javaide-output")
+  if output and keeper and vim.api.nvim_win_is_valid(keeper) then
+    vim.api.nvim_win_set_config(keeper, { height = vim.api.nvim_win_get_height(output) })
+  end
+end
+
 --- Ends LazyVim's zoom (<leader>wm) of a panel, which must not outlive the window it belongs to.
 local function unzoom()
   local zoomed = false
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
-    if vim.tbl_contains(PANELS, filetype) and vim.api.nvim_win_get_config(win).relative ~= "" then
+    local config = vim.api.nvim_win_get_config(win)
+    if vim.tbl_contains(PANELS, filetype) and config.relative ~= "" and not config.hide then
       vim.api.nvim_win_close(win, true)
       zoomed = true
     end
@@ -45,8 +69,11 @@ local function unzoom()
 end
 
 local function open(layouts)
+  local focus, typing = vim.bo.filetype, vim.fn.mode() == "t"
   unzoom()
+  keep_size()
   require("dapui").close()
+  wanted = true
   for _, layout in ipairs(layouts) do
     require("dapui").open({ layout = layout })
   end
@@ -57,9 +84,17 @@ local function open(layouts)
       vim.wo[win][0].statuscolumn = ""
     end
   end
+  keep_size()
   local output = window("javaide-output")
   if output then -- follow the newest output
+    vim.wo[output][0].wrap = true -- the terminal can be wider, see new_terminal()
     vim.api.nvim_win_set_cursor(output, { vim.api.nvim_buf_line_count(terminal), 0 })
+  end
+  if vim.tbl_contains(PANELS, focus) and window(focus) then
+    vim.api.nvim_set_current_win(window(focus))
+    if typing then
+      vim.cmd.startinsert()
+    end
   end
 end
 
@@ -78,8 +113,13 @@ local function hide_empty_lines(buf)
   end
 end
 
+--- The layouts for a running program. The output of one we attached to is elsewhere.
+local function running(config)
+  return config.request == "attach" and {} or OUTPUT
+end
+
 --- What was shown when the program was stopped is out of date once it runs. Not for a step that ends at once.
-local function clear_when_running()
+local function when_running()
   vim.defer_fn(function()
     local session = require("dap").session()
     if session and not session.stopped_thread_id then
@@ -91,6 +131,9 @@ local function clear_when_running()
           vim.api.nvim_buf_set_lines(buf, 0, -1, true, {})
           vim.bo[buf].modifiable = false
         end
+      end
+      if window("dapui_scopes") then
+        open(running(session.config))
       end
     end
   end, 300)
@@ -116,17 +159,20 @@ function M.setup()
     },
   })
   local listeners = require("dap").listeners
+  listeners.after.event_stopped.javaide = function()
+    if wanted and not window("dapui_scopes") then
+      open(STOPPED)
+    end
+  end
   listeners.on_session.javaide = function(old, session)
-    if not session and window("dapui_scopes") then
-      if old.config.request == "attach" then
-        M.close()
-      else
-        open(OUTPUT)
-      end
+    if not session and old.config.request == "attach" then
+      M.close()
+    elseif not session and window("dapui_scopes") then
+      open(OUTPUT)
     end
   end
   for _, request in ipairs({ "continue", "next", "stepIn", "stepOut" }) do
-    listeners.after[request].javaide = clear_when_running
+    listeners.after[request].javaide = when_running
   end
   listeners.after.event_output.javaide = function(_, body) -- of the debugger, not of the program
     require("javaide.util").notify(vim.trim(body.output), vim.log.levels.WARN)
@@ -159,10 +205,11 @@ function M.setup()
 end
 
 --- To be called before a debug session: nvim-dap's own events come when the program runs already.
-function M.start()
+---@param config dap.Configuration
+function M.start(config)
   require("dapui").close()
   new_terminal()
-  open(DEBUGGING)
+  open(running(config))
 end
 
 --- The window with the output of the debugged program.
@@ -171,18 +218,21 @@ function M.output()
 end
 
 function M.close()
+  wanted = false
   require("javaide.results").close()
   if package.loaded.dapui then
     unzoom()
+    keep_size()
     require("dapui").close()
   end
 end
 
 function M.toggle()
+  local session = require("dap").session()
   if M.output() then
     M.close()
   else
-    open(require("dap").session() and DEBUGGING or OUTPUT)
+    open(session and session.stopped_thread_id and STOPPED or OUTPUT)
   end
 end
 
@@ -191,7 +241,7 @@ local function go(filetype)
     vim.cmd.wincmd("p")
   elseif window(filetype) or require("dap").session() then
     if not window(filetype) then
-      open(DEBUGGING)
+      open(filetype == "javaide-output" and OUTPUT or STOPPED)
     end
     vim.api.nvim_set_current_win(window(filetype))
   end

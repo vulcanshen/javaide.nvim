@@ -239,8 +239,7 @@ local function start(choose, debug)
     local ended = show_results(target, sources)
     if debug then
       debugged = ended
-      require("javaide.panel").start()
-      require("dap").run({
+      local config = {
         type = "javaide",
         request = "launch",
         name = target.name,
@@ -248,7 +247,9 @@ local function start(choose, debug)
         cwd = client.root_dir,
         environment = opts.env,
         sourcePaths = sources,
-      })
+      }
+      require("javaide.panel").start(config)
+      require("dap").run(config)
     else
       open_terminal(target.name, cmd, client.root_dir, opts.env, ended)
     end
@@ -294,15 +295,16 @@ function M.attach()
       error("Not a host and port: " .. answer, 0)
     end
     stop_and_wait()
-    require("javaide.panel").start()
-    require("dap").run({
+    local config = {
       type = "javaide",
       request = "attach",
       name = answer,
       host = host ~= "" and host or "localhost",
       port = port,
       sourcePaths = source_paths(client),
-    })
+    }
+    require("javaide.panel").start(config)
+    require("dap").run(config)
   end)
 end
 

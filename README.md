@@ -67,7 +67,7 @@ to the test if it passed.
 
 `<leader>sc` is only changed in Java files. LazyVim's command history is also on `<leader>:`.
 
-While debugging, the variables and the terminal are at the bottom, the threads on the right. In each of them, `<leader>wm` (from LazyVim) zooms in and out.
+While the program runs, only its terminal is shown at the bottom. When it stops, the variables appear next to it and the threads on the right. In each of them, `<leader>wm` (from LazyVim) zooms in and out.
 
 In the list of variables, `Enter` expands or collapses, and `q` closes the panel. In the window of Run, `q` stops the
 program and closes the window.

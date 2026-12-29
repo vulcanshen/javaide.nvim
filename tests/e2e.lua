@@ -270,7 +270,8 @@ local function test()
     local filetypes = {}
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
-      if filetype:find("^dap") or filetype == "javaide-output" then
+      local hidden = vim.api.nvim_win_get_config(win).hide
+      if not hidden and (filetype:find("^dap") or filetype == "javaide-output") then
         table.insert(filetypes, filetype)
       end
     end
@@ -325,11 +326,7 @@ local function test()
   shows("run shows the output", "v2 小明")
   shows("run options when running", "two words a = b on")
 
-  local panels = vim.tbl_filter(function(win)
-    return vim.bo[vim.api.nvim_win_get_buf(win)].filetype:find("^dap")
-      or vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "javaide-output"
-  end, vim.api.nvim_list_wins())
-  check("the run panel replaces the debug panel", #panels == 0, panels)
+  check("the run panel replaces the debug panel", panel() == "", panel())
 
   -- Typing into a program that is being debugged
   local echo = vim.fs.dirname(main) .. "/Echo.java"
@@ -366,15 +363,21 @@ local function test()
   end)
   press(" dk")
   check("cursor is in the terminal", vim.bo.filetype == "javaide-output", vim.bo.filetype)
+  local width = vim.api.nvim_win_get_width(0)
+  check("only the terminal while running", panel() == "javaide-output", panel())
   vim.api.nvim_chan_send(vim.bo.channel, "小明 hello\n")
   wait_for("stops after the input", function()
     return #stops == count and frame()
+  end)
+  wait_for("no output is lost in a narrower window", function()
+    return select(2, output():gsub("x", "")) == 500
   end)
   local widest = 0
   for _, l in ipairs(vim.split(output(), "\n")) do
     widest = math.max(widest, #l:match("^x*"))
   end
-  local width = vim.api.nvim_win_get_width(vim.fn.win_findbuf(dap.session().term_buf)[1])
+  local open_panels = panel()
+  check("variables and threads when stopped", open_panels:find("scopes") and open_panels:find("stacks"), open_panels)
   check("output is as wide as its window", widest == width, { widest, width })
   check("the program got it", locals().line.value == '"小明 hello"', locals())
   press("<F26>")
@@ -442,6 +445,9 @@ local function test()
   press(" dc")
   wait_for("variables are cleared when the program goes on", function()
     return vim.api.nvim_buf_line_count(vim.fn.bufnr("DAP Scopes")) == 1
+  end)
+  wait_for("attach: no panels while running", function()
+    return panel() == ""
   end)
   press("<F26>")
   wait_for("attach: left", function()
