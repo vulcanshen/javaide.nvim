@@ -1,0 +1,21 @@
+// Applied to the builds javaide.nvim starts, with --init-script: nothing is added to the project.
+def debug = System.getProperty("javaide.debug")
+
+allprojects {
+  tasks.withType(Test).configureEach {
+    outputs.upToDateWhen { false } // run it again even if it passed
+    testLogging {
+      events "passed", "skipped", "failed", "standardOut", "standardError"
+      exceptionFormat "full"
+    }
+    if (debug) {
+      maxParallelForks = 1
+      jvmArgs debug
+    }
+  }
+  tasks.withType(JavaExec).configureEach { // run, bootRun
+    if (debug) {
+      jvmArgs debug
+    }
+  }
+}

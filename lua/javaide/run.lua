@@ -1,0 +1,282 @@
+-- Run configurations: a main class, a test or a build task, started with or without the debugger.
+local build = require("javaide.build")
+local jdk = require("javaide.jdk")
+local server = require("javaide.server")
+local util = require("javaide.util")
+
+local M = {}
+
+---@class javaide.Target
+---@field kind "main"|"test"|"task"
+---@field name string what the user sees
+---@field file string a file of the module it belongs to
+---@field class string? of a main or test
+---@field method string? of a test
+---@field task string?
+
+local selected = {} ---@type table<string, javaide.Target> by project root
+local running ---@type { buf: integer, job: integer }?
+
+--- Inside async.
+local function source_paths(client)
+  return vim.tbl_map(function(source)
+    return source.path
+  end, server.command(client, "java.project.listSourcePaths").data)
+end
+
+--- Inside async.
+local function pick(items, prompt)
+  return util.await(function(done)
+    vim.ui.select(items, {
+      prompt = prompt,
+      format_item = function(item)
+        return item.name
+      end,
+    }, done)
+  end)
+end
+
+-- Targets ---------------------------------------------------------------------
+
+--- Inside async: asks for a class with a main method, the current file first.
+---@return javaide.Target?
+local function choose_main(client)
+  local paths = vim.tbl_filter(vim.uv.fs_stat, source_paths(client))
+  local result = util.await(function(done)
+    vim.system(vim.list_extend({ "rg", "-l", "-tjava", [[\bvoid\s+main\s*\(]], "--" }, paths), { text = true }, done)
+  end)
+  local current = vim.api.nvim_buf_get_name(0)
+  local found = {}
+  for _, file in ipairs(vim.split(result.stdout, "\n", { trimempty = true })) do
+    local package
+    for line in io.lines(file) do
+      package = line:match("^%s*package%s+([%w_.]+)")
+      if package then
+        break
+      end
+    end
+    local class = (package and package .. "." or "") .. vim.fn.fnamemodify(file, ":t:r")
+    local target = { kind = "main", name = class, class = class, file = file }
+    table.insert(found, file == current and 1 or #found + 1, target)
+  end
+  if #found == 0 then
+    error("No class with a main method in this project", 0)
+  end
+  return #found == 1 and found[1] or pick(found, "Run configuration")
+end
+
+--- Inside async: asks for a Maven phase or Gradle task.
+---@return javaide.Target?
+local function choose_task(client)
+  local file = vim.api.nvim_buf_get_name(0)
+  if not vim.uv.fs_stat(file) then
+    error("Open a file of the project first", 0)
+  end
+  local tasks = vim.tbl_map(function(task)
+    return { kind = "task", name = task, task = task, file = file }
+  end, build.tasks(client.root_dir, file))
+  return pick(tasks, "Build task")
+end
+
+--- The test method the cursor is in, else its class.
+---@return javaide.Target
+local function test_at_cursor()
+  local function text(node)
+    return vim.treesitter.get_node_text(node, 0)
+  end
+  vim.treesitter.get_parser(0, "java"):parse()
+  local classes, method, package = {}, nil, nil
+  local node = vim.treesitter.get_node()
+  while node do
+    local name = node:field("name")[1]
+    if node:type() == "method_declaration" and #classes == 0 then
+      local modifiers = node:child(0)
+      if modifiers and text(modifiers):find("@[%w.]*Test") then -- also @ParameterizedTest, @TestFactory...
+        method = text(name)
+      end
+    elseif node:type() == "class_declaration" then
+      table.insert(classes, 1, text(name))
+    elseif node:type() == "program" then
+      for child in node:iter_children() do
+        if child:type() == "package_declaration" then
+          package = text(child):match("package%s+([%w_.]+)")
+        end
+      end
+    end
+    node = node:parent()
+  end
+  local class = #classes > 0 and table.concat(classes, "$") or vim.fn.expand("%:t:r")
+  return {
+    kind = "test",
+    name = class .. (method and "." .. method or ""),
+    file = vim.api.nvim_buf_get_name(0),
+    class = (package and package .. "." or "") .. class,
+    method = method,
+  }
+end
+
+-- Starting --------------------------------------------------------------------
+
+--- Inside async: compiles what changed. Returns false when the user does not want to go on.
+local function compile(client)
+  local SUCCEEDED = 1
+  if server.request(client, "java/buildWorkspace", false) == SUCCEEDED then
+    return true
+  end
+  local answer = util.await(function(done)
+    vim.ui.select({ "Show problems", "Run anyway" }, { prompt = "The project has errors" }, done)
+  end)
+  if answer == "Show problems" then
+    vim.diagnostic.setqflist({ severity = vim.diagnostic.severity.ERROR })
+  end
+  return answer == "Run anyway"
+end
+
+--- Inside async: the command that starts a target.
+---@return string[]?
+local function command(client, target, debug)
+  if target.kind == "test" then
+    return build.test(client.root_dir, target, debug)
+  elseif target.kind == "task" then
+    return build.task(client.root_dir, target, debug)
+  end
+  -- The language server has compiled the classes already, no need for the build tool
+  if not compile(client) then
+    return
+  end
+  local uri = vim.uri_from_fname(target.file)
+  local paths = server.command(client, "java.project.getClasspaths", uri, vim.json.encode({ scope = "runtime" }))
+  local VM = "org.eclipse.jdt.ls.core.vm.location"
+  local cmd = { server.command(client, "java.project.getSettings", uri, { VM })[VM] .. "/bin/java" }
+  if debug then
+    table.insert(cmd, build.JDWP)
+  end
+  local classpath = table.concat(vim.list_extend(paths.classpaths, paths.modulepaths), ":")
+  return vim.list_extend(cmd, { "-cp", classpath, target.class })
+end
+
+local function open_terminal(name, cmd, cwd)
+  if package.loaded.dapui then
+    require("dapui").close() -- one panel at the bottom at a time
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  -- Not Snacks.terminal: with the cursor in it, the first :qa only closes the terminal
+  local win = vim.api.nvim_open_win(buf, false, { split = "below", win = -1, height = 12, style = "minimal" })
+  vim.wo[win][0].winbar = " Run: " .. name:gsub("%%", "%%%%")
+  local job = vim.api.nvim_buf_call(buf, function()
+    return vim.fn.jobstart(cmd, { cwd = cwd, term = true })
+  end)
+  vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 }) -- follow the output
+  running = { buf = buf, job = job }
+end
+
+--- Starts what choose returns, and makes it the selected run configuration.
+---@param choose fun(client: vim.lsp.Client): javaide.Target?
+---@param debug boolean
+local function start(choose, debug)
+  util.async(function()
+    local client = server.client()
+    local target = choose(client)
+    if not target then
+      return
+    end
+    selected[client.root_dir] = target
+    vim.cmd("silent wall")
+    local cmd = command(client, target, debug)
+    if not cmd then
+      return
+    end
+    M.stop()
+    if debug then
+      require("dap").run({
+        type = "javaide",
+        request = "launch",
+        name = target.name,
+        command = cmd,
+        cwd = client.root_dir,
+        sourcePaths = source_paths(client),
+      })
+    else
+      open_terminal(target.name, cmd, client.root_dir)
+    end
+  end)
+end
+
+local function current(client)
+  return selected[client.root_dir] or choose_main(client)
+end
+
+function M.run()
+  start(current, false)
+end
+
+function M.debug()
+  start(current, true)
+end
+
+function M.run_test()
+  start(test_at_cursor, false)
+end
+
+function M.debug_test()
+  start(test_at_cursor, true)
+end
+
+function M.run_task()
+  start(choose_task, false)
+end
+
+function M.choose()
+  util.async(function()
+    local client = server.client()
+    local target = choose_main(client)
+    if target then
+      selected[client.root_dir] = target
+      util.notify("Run configuration: " .. target.name)
+    end
+  end)
+end
+
+function M.stop()
+  if running then
+    vim.fn.jobstop(running.job)
+    if vim.api.nvim_buf_is_valid(running.buf) then
+      vim.api.nvim_buf_delete(running.buf, { force = true })
+    end
+    running = nil
+  end
+  if package.loaded.dap and require("dap").session() then
+    require("dap").terminate()
+  end
+end
+
+--- Inside async: compiles the debug adapter when it is new or has changed.
+local function adapter_classes()
+  local sources = vim.api.nvim_get_runtime_file("adapter/javaide/*.java", true)
+  local code = {}
+  for _, file in ipairs(sources) do
+    table.insert(code, table.concat(vim.fn.readfile(file), "\n"))
+  end
+  local classes = vim.fn.stdpath("cache") .. "/javaide.nvim/adapter-" .. vim.fn.sha256(table.concat(code)):sub(1, 12)
+  if not vim.uv.fs_stat(classes) then
+    vim.fn.mkdir(vim.fs.dirname(classes), "p")
+    local tmp = assert(vim.uv.fs_mkdtemp(classes .. "-XXXXXX"))
+    util.sh(vim.list_extend({ jdk.at_least(server.JDK) .. "/bin/javac", "-d", tmp }, sources))
+    util.put_in_place(tmp, classes)
+  end
+  return classes
+end
+
+function M.setup_adapter()
+  require("dap").adapters.javaide = function(callback)
+    util.async(function()
+      callback({
+        type = "executable",
+        command = jdk.at_least(server.JDK) .. "/bin/java",
+        args = { "-cp", adapter_classes(), "javaide.Main" },
+      })
+    end)
+  end
+end
+
+return M

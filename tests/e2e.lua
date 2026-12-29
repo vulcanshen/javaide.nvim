@@ -1,0 +1,290 @@
+-- Opens a project, debugs it with the keys a user presses, changes it, debugs and runs it again.
+local project = vim.env.PROJECT
+local main = project == "maven" and "app/src/main/java/demo/App.java" or "src/main/java/demo/App.java"
+local started = vim.uv.hrtime()
+
+local function check(what, ok, detail)
+  local seconds = (vim.uv.hrtime() - started) / 1e9
+  io.write(("%s %-6s %5.1fs %s\n"):format(ok and "ok  " or "FAIL", project, seconds, what))
+  if not ok then
+    io.write("     " .. vim.inspect(detail) .. "\n" .. vim.fn.execute("messages") .. "\n")
+    for _, n in ipairs(Snacks.notifier.get_history()) do
+      io.write("     notify: " .. n.msg .. "\n")
+    end
+    vim.cmd("cq")
+  end
+end
+
+local function wait_for(what, fn, ms)
+  local result
+  local ok = vim.wait(ms or 20000, function()
+    result = fn()
+    return result
+  end, 20)
+  check(what, ok, result)
+  return result
+end
+
+local function line_of(text)
+  return vim.fn.search("\\V" .. text, "nw")
+end
+
+local function press(keys)
+  vim.api.nvim_feedkeys(vim.keycode(keys), "mx", false)
+end
+
+local answer = "demo.App"
+vim.ui.select = function(items, opts, done)
+  for _, item in ipairs(items) do
+    if item.name == answer then
+      return done(item)
+    end
+  end
+  check("unexpected question: " .. opts.prompt, false, items)
+end
+
+local function test()
+  vim.cmd.edit(main)
+  local buf = vim.api.nvim_get_current_buf()
+  local client = wait_for("language server started", function()
+    return vim.lsp.get_clients({ name = "jdtls" })[1]
+  end)
+  check("project root", vim.uv.fs_realpath(client.root_dir) == vim.uv.fs_realpath("."), client.root_dir)
+  local loaded
+  require("javaide.util").async(function()
+    loaded = require("javaide.server").client()
+  end)
+  wait_for("project loaded", function()
+    return loaded
+  end, 60000)
+  vim.wait(1500)
+  local errors = vim.diagnostic.get(nil, { severity = vim.diagnostic.severity.ERROR })
+  check("no false errors", #errors == 0, errors)
+  check("goto definition is mapped", vim.fn.maparg("gd", "n", false, true).buffer == 1)
+
+  local row = line_of("String message") - 1
+  local declaration = vim.api.nvim_buf_get_lines(buf, row, row + 1, true)[1]
+  local begin = vim.uv.hrtime()
+  local items = client:request_sync("textDocument/completion", {
+    textDocument = { uri = vim.uri_from_bufnr(buf) },
+    position = { line = row, character = #declaration - 4 },
+  }, 40000, buf)
+  io.write(
+    ("     %.1fs for the first completion, while the server is still indexing\n"):format(
+      (vim.uv.hrtime() - begin) / 1e9
+    )
+  )
+  check("completion", items and items.result and #(items.result.items or items.result) > 0, items)
+
+  -- Debugging
+  local stops, output, ended = {}, "", 0
+  local function break_at(text)
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(buf))
+    vim.api.nvim_win_set_cursor(0, { line_of(text), 0 })
+    press("<F32>")
+  end
+  break_at("return message;")
+  break_at("int twice")
+  local dap = require("dap")
+  dap.listeners.after.event_stopped.test = function(_, body)
+    stops[#stops + 1] = body
+  end
+  dap.listeners.after.event_output.test = function(_, body)
+    output = output .. body.output
+  end
+  dap.listeners.after.event_terminated.test = function()
+    ended = ended + 1
+  end
+
+  local stale -- the frame before the last key press, nvim-dap keeps it until it has the new one
+  local function frame()
+    local session = dap.session()
+    local current = session and session.stopped_thread_id and session.current_frame
+    return current and current.id ~= stale and current
+  end
+  local function go(keys)
+    stale = frame() and frame().id
+    press(keys)
+  end
+  local function ask(command, arguments)
+    local done, err, result
+    dap.session():request(command, arguments, function(e, r)
+      done, err, result = true, e, r
+    end)
+    vim.wait(5000, function()
+      return done
+    end, 5)
+    return result, err
+  end
+  local function variables(reference)
+    local found = {}
+    for _, v in ipairs(ask("variables", { variablesReference = reference }).variables) do
+      found[v.name] = v
+    end
+    return found
+  end
+  local function locals()
+    return variables(ask("scopes", { frameId = frame().id }).scopes[1].variablesReference)
+  end
+  local function stopped_at(text, count)
+    local line = vim.fn.bufwinid(buf) ~= -1
+      and vim.api.nvim_buf_call(buf, function()
+        return line_of(text)
+      end)
+    wait_for("stopped at " .. text, function()
+      return #stops == count and frame() and frame().line == line
+    end)
+    return locals()
+  end
+
+  begin = vim.uv.hrtime()
+  go("<F21>")
+  local vars = stopped_at("return message;", 1)
+  io.write(("     %.1fs from the key press to the breakpoint\n"):format((vim.uv.hrtime() - begin) / 1e9))
+  check("local variable", vars.message.value == '"v1 小明"', vars)
+  check("fields of an object", variables(vars.person.variablesReference).age.value == "20")
+  local value = ask("evaluate", { expression = "person.name", frameId = frame().id })
+  local threads = vim.inspect(ask("threads").threads)
+  check("threads of the program only", threads:find("main") and not threads:find("Finalizer"), threads)
+  check("evaluate a field", value and value.result == '"小明"', value)
+  local _, err = ask("evaluate", { expression = "1 + 1", frameId = frame().id })
+  check("evaluate says what it cannot do", err and vim.inspect(err):find("for now"), err)
+
+  go("<F20>")
+  wait_for("step out", function()
+    return #stops == 2 and frame() and frame().name == "App.main"
+  end)
+  go("<F8>")
+  wait_for("step over", function()
+    return #stops == 3 and frame() and frame().name == "App.main"
+  end)
+  vars = locals()
+  check(
+    "list",
+    vars.numbers.value:find("size 3") and variables(vars.numbers.variablesReference)["[2]"].value == "3",
+    vars
+  )
+  check("map", variables(vars.ages.variablesReference)['"a"'].value == "1", vars.ages)
+
+  go("<F9>")
+  vars = stopped_at("int twice", 4)
+  check("breakpoint in a lambda", vars.n.value == "1", vars)
+  break_at("int twice") -- removes it while the program is suspended
+  vim.wait(200)
+  go("<F9>")
+  wait_for("program ended", function()
+    return ended == 1
+  end)
+  check("program output", output:find("2\n4\n6\n") and output:find("小明"), output)
+
+  -- Change the code and debug again
+  wait_for("session closed", function()
+    return dap.session() == nil
+  end)
+  vim.api.nvim_buf_set_lines(buf, row, row + 1, true, { (declaration:gsub("v1", "v2")) })
+  begin = vim.uv.hrtime()
+  go("<F21>")
+  vars = stopped_at("return message;", 5)
+  io.write(
+    ("     %.1fs from the key press to the breakpoint, after a change\n"):format((vim.uv.hrtime() - begin) / 1e9)
+  )
+  check("debugs the changed code", vars.message.value == '"v2 小明"', vars)
+  press("<F26>")
+  wait_for("stop", function()
+    return dap.session() == nil
+  end)
+
+  -- Running
+  press("<F22>")
+  local function terminal()
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[b].buftype == "terminal" then
+        return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\n")
+      end
+    end
+    return ""
+  end
+  local function shows(what, ...)
+    local texts = { ... }
+    wait_for(what, function()
+      return vim.iter(texts):all(function(text)
+        return terminal():find(text, 1, true)
+      end)
+    end, 60000)
+  end
+  shows("run shows the output", "v2 小明")
+
+  local panels = vim.tbl_filter(function(win)
+    return vim.bo[vim.api.nvim_win_get_buf(win)].filetype:find("^dap")
+  end, vim.api.nvim_list_wins())
+  check("the run panel replaces the debug panel", #panels == 0, panels)
+
+  -- Tests, through Maven or Gradle
+  local gradle = project ~= "maven"
+  local finished = gradle and "BUILD" or "Total time"
+  vim.cmd.edit((main:gsub("main/java/demo/App", "test/java/demo/AppTest")))
+  buf = vim.api.nvim_get_current_buf()
+  local function at(text)
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(buf))
+    vim.api.nvim_win_set_cursor(0, { line_of(text), 4 })
+  end
+  break_at("assertEquals(3, sum)")
+  output = ""
+  go(" rT")
+  local count = #stops + 1
+  wait_for("debug one test: stopped", function()
+    return #stops == count and frame() and frame().line == line_of("assertEquals(3, sum)")
+  end, 60000)
+  check("variable in a test", locals().sum.value == "3", locals())
+  local closed = ended + 1
+  go("<F9>")
+  wait_for("debug one test: ended", function()
+    return ended == closed and dap.session() == nil
+  end, 60000)
+  check("only that test ran", output:find("passes ran") and not output:find("fails ran"), output)
+
+  at("fails ran")
+  press(" rt")
+  shows("a failing test says why", "fails ran", "expected: <3> but was: <4>", finished)
+  check("only the failing test ran", not terminal():find("passes ran"), terminal())
+  at("number ")
+  press(" rt")
+  shows("parameterized test", "number 7", "number 8", finished)
+  at("nested ran")
+  press(" rt")
+  shows("nested test", "nested ran", finished)
+  vim.api.nvim_win_set_cursor(0, { line_of("class AppTest"), 0 })
+  press(" rt")
+  shows("whole test class", "passes ran", "fails ran", "number 8", finished)
+
+  -- Build tasks
+  answer = gradle and "run" or "compile"
+  press(" rm")
+  shows("build task", gradle and "v2 小明" or "BUILD SUCCESS", finished)
+  if gradle then -- the selected configuration is now the task: debug it
+    stale, count = nil, #stops + 1
+    press("<F21>")
+    wait_for("debug a build task", function()
+      return #stops == count and frame() and frame().name == "App.greet"
+    end, 60000)
+    press("<F26>")
+    wait_for("stop a build task", function()
+      return dap.session() == nil
+    end)
+  end
+
+  local litter = vim.fs.find({ ".project", ".classpath", ".settings" }, { path = ".", limit = 9 })
+  check("no Eclipse files in the project", #litter == 0, litter)
+  for _, n in ipairs(Snacks.notifier.get_history()) do
+    check("no warnings", n.level ~= "error" and n.level ~= "warn", n.msg)
+  end
+  vim.cmd("qa!")
+  check("quits", false)
+end
+
+vim.defer_fn(function()
+  local ok, err = xpcall(test, debug.traceback)
+  if not ok then
+    check("test script", false, err)
+  end
+end, 300)
