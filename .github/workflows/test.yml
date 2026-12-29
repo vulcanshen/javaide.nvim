@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86, os: ubuntu-24.04, nvim: linux-x86_64 }
+          - { name: Linux ARM, os: ubuntu-24.04-arm, nvim: linux-arm64 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # For the projects. The JDK 25 of the language server is on the machines already
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Neovim and ripgrep
+        run: |
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-${{ matrix.nvim }}.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-${{ matrix.nvim }}/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq ripgrep
+      - run: tests/run.sh
+      - name: Log of the installation
+        if: failure()
+        run: cat .tests/install.log
